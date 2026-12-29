@@ -316,6 +316,18 @@ Uma pessoa faz, uma vez por projeto. Depois do merge, vale para todos os devs.
    Sem alterar nada: rode os testes do projeto e diga qual versão da linguagem está em uso.
    ```
 
+### Sem PR, só para você
+
+Para usar um projeto antes de o time adotar o `orca.yaml`, deixe o script só no seu Orca. O
+repositório não muda:
+
+1. [Cadastre o projeto](#mais-de-um-projeto), sem rodar o `apply.sh`.
+2. No Orca IDE, abra **Configurações**, escolha o projeto e procure **Script de Configuração**.
+3. Clique em **Adicionar script local** e escreva `install-deps`.
+
+Os arquivos que o Git ignora, como o `.env`, não são copiados: faltaria o `.worktreeinclude`. Copie
+para a worktree os que ela precisar.
+
 ### Ajuste por linguagem
 
 Os arquivos de versão ficam na raiz do projeto. Se ele já tem um, não precisa criar.
@@ -344,6 +356,17 @@ setupAgentStartupPolicy: wait-for-setup
 
 - **Node:** o `install-deps` escolhe pelo lock de cada pasta: `yarn.lock` usa yarn,
   `package-lock.json` usa `npm ci`, e só `bun.lock` usa bun. Sem nenhum lock, usa `npm install`.
+- **Lock que não bate com o `package.json`:** o `install-deps` avisa e instala mesmo assim, sem
+  alterar o lock. O certo é atualizar o lock por PR.
+- **Submódulos** são baixados sozinhos. O seu token precisa acessar os repositórios deles.
+- **Go, Java e Python sem mexer no projeto:** defina uma versão padrão para o seu container. Fica
+  salva em `home/`, e o `.tool-versions` do projeto, se existir, vence:
+
+  ```bash
+  docker compose exec orca mise use -g go@1.26 java@temurin-21 maven@3.9 python@3.12
+  ```
+
+- **Angular antigo, com `node-sass`:** declare uma versão antiga no `.nvmrc`, como `12.22.12`.
 - **Dois arquivos de versão que discordam:** vale o `.tool-versions`.
 - **asdf e mise na máquina do dev** também leem o `.tool-versions` e vão pedir essa versão.
 - **Pacote do sistema**, como o `cmake`: inclua no `apt-get install` do `Dockerfile`.
@@ -666,7 +689,9 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 | "Não foi possível pesquisar em GitHub" ao criar worktree | Não impede nada. Use o texto como nome |
 | Worktree sem dependências | O `orca.yaml` não está na branch base, ou a configuração estava desligada. Rode `install-deps` nela |
 | `install-deps: command not found` | A worktree está em **Linux local**, ou a imagem é antiga: `docker compose up -d --build` |
-| `npm ci` diz que o lock não bate | Rode `npm install` e leve o lock por PR |
+| Aviso de que a instalação pelo lock falhou | As dependências foram instaladas. Rode `npm install` e leve o lock por PR |
+| O build falha com `ECONNREFUSED 127.0.0.1` | Rode `NODE_OPTIONS=--dns-result-order=ipv4first npm run build` |
+| O build reclama de variável ausente | Falta o `.env` do projeto na sua pasta principal. Crie-o e abra uma worktree nova |
 | `port is already allocated` | Troque `ORCA_PORT` no `.env`, suba e conecte com o endereço novo |
 | O `.env` não faz efeito | Uma variável de mesmo nome no seu terminal vence. Use `unset` |
 | O Orca IDE não abre e fala em FUSE | `APPIMAGE_EXTRACT_AND_RUN=1 ~/.local/opt/orca-ide/orca-linux.AppImage` |

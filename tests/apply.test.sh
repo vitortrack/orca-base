@@ -69,6 +69,8 @@ for tool in mise npm yarn npx; do
   printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$tool" > "$WORK/bin/$tool"
   chmod +x "$WORK/bin/$tool"
 done
+echo 'case "$1" in ci) exit "${LOCK_EXIT:-0}" ;; esac' >> "$WORK/bin/npm"
+echo 'case "$*" in *--frozen-lockfile*) exit "${LOCK_EXIT:-0}" ;; esac' >> "$WORK/bin/yarn"
 installs() {
   local expected="$1"
   shift
@@ -79,6 +81,19 @@ installs() {
   (cd "$WORK/node" && CALLS="$WORK/calls" PATH="$WORK/bin:$PATH" "$ROOT/install-deps.sh")
   [ "$(cut -d' ' -f1,2 "$WORK/calls" | paste -sd,)" = "$expected" ]
 }
+installs_with_stale_lock() {
+  LOCK_EXIT=1 installs "$@"
+}
+downloads_submodule() {
+  git init -q "$WORK/library"
+  git -C "$WORK/library" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m inicio
+  git init -q "$WORK/with-submodule"
+  git -C "$WORK/with-submodule" -c protocol.file.allow=always submodule --quiet add "$WORK/library" lib
+  git -C "$WORK/with-submodule" submodule --quiet deinit -f lib
+  (cd "$WORK/with-submodule" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always \
+    CALLS="$WORK/calls" PATH="$WORK/bin:$PATH" "$ROOT/install-deps.sh")
+  test -e "$WORK/with-submodule/lib/.git"
+}
 check "npm com lock usa npm ci" installs "mise install,npm ci" package.json package-lock.json
 check "yarn com lock usa yarn" installs "mise install,yarn --cwd" package.json yarn.lock
 check "yarn e npm juntos usa yarn" installs "mise install,yarn --cwd" package.json yarn.lock package-lock.json
@@ -86,6 +101,10 @@ check "bun com lock usa bun" installs "mise install,npx --yes" package.json bun.
 check "npm e bun juntos usa npm" installs "mise install,npm ci" package.json bun.lock package-lock.json
 check "sem lock usa npm install" installs "mise install,npm install" package.json
 check "instala cada pasta" installs "mise install,npm ci,npm ci" package.json api/package.json api/package-lock.json web/package.json web/package-lock.json
+check "lock do npm desatualizado usa npm install" installs_with_stale_lock "mise install,npm ci,npm install" package.json package-lock.json
+check "lock do yarn desatualizado tenta de novo" installs_with_stale_lock "mise install,yarn --cwd,yarn --cwd" package.json yarn.lock
+check "baixa os submódulos" downloads_submodule
+check "ignora node_modules versionado" installs "mise install,npm ci" package.json package-lock.json node_modules/x/package.json node_modules/x/yarn.lock
 check "projeto sem node não chama npm" installs "mise install" go.mod
 
 git init -q "$WORK/existing"
