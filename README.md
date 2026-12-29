@@ -179,6 +179,27 @@ No Orca IDE, clique no **+** ao lado do projeto. Use uma worktree por card:
 | **Avançado → Executar comando de configuração** | Ligado: instala as dependências |
 | **Avançado → Esperar a configuração terminar** | Ligado: o agente só começa com tudo instalado |
 
+### O script de configuração
+
+Ao criar uma worktree, o Orca mostra o script do `orca.yaml` do projeto e pergunta se pode
+executá-lo:
+
+| Botão | O que acontece |
+|---|---|
+| **Sempre confiar** | Roda nesta e nas próximas worktrees do projeto, sem perguntar. É o recomendado para os projetos do time |
+| **Executar uma vez** | Roda só nesta. Na próxima, pergunta outra vez |
+| **Não executar** | A worktree nasce sem dependências, e os testes não rodam nela |
+
+**Por que roda em toda worktree nova?** Cada worktree é uma pasta separada, que começa só com os
+arquivos do Git. As dependências, como o `node_modules`, não vão para o Git: sem o script, a pasta
+nova não as teria. Ele roda **uma vez por worktree**, na criação. Não roda de novo ao abrir a
+worktree, conversar com o agente ou reiniciar o container.
+
+- **As dependências mudaram no meio do card?** Rode `install-deps` no terminal da worktree ou peça ao
+  agente.
+- **Com *Sempre confiar*, mudanças no `orca.yaml` também rodam sem perguntar.** Confira esse arquivo
+  quando ele aparecer em um PR.
+
 ### Pedir
 
 | Você quer | Envie |
