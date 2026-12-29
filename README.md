@@ -25,9 +25,10 @@ O agente padrão é o Claude Code. Codex e OpenCode são opcionais.
 4. [Preparar um projeto](#preparar-um-projeto), uma vez por projeto
 5. [Mais de um projeto](#mais-de-um-projeto)
 6. [Agentes](#agentes)
-7. [O que muda na sua máquina](#o-que-muda-na-sua-máquina)
-8. [Problemas comuns](#problemas-comuns)
-9. [Cuidados](#cuidados)
+7. [MCPs](#mcps)
+8. [O que muda na sua máquina](#o-que-muda-na-sua-máquina)
+9. [Problemas comuns](#problemas-comuns)
+10. [Cuidados](#cuidados)
 
 Nos exemplos, troque `sua-organizacao`, `meu-projeto`, `develop` e `/home/voce` pelos seus.
 
@@ -166,7 +167,8 @@ salvos.
 | Arquivo | Objetivo | Quando mexer | Vai para o Git? |
 |---|---|---|---|
 | `.env` | Suas variáveis: token, projeto, agentes e porta | Na instalação | Não |
-| `docker-compose.override.yml` | Montar outros projetos no container | Ao usar mais de um projeto | Não |
+| `docker-compose.override.yml` | Montar outros projetos e liberar a rede da máquina | Ao usar mais de um projeto, ou MCP que acessa um serviço local | Não |
+| `mcp/` | MCPs que você criar | Ao criar um MCP | Não |
 | `home/.claude/settings.json` | O que o Claude faz sem perguntar | Para liberar ou bloquear um comando só para você | Não |
 | `agents/claude-settings.json` | Modelo do arquivo acima, copiado na primeira instalação | Para mudar o padrão do time | Sim |
 | `agents/<nome>.sh` | Instalar um agente | Ao acrescentar um agente | Sim |
@@ -176,7 +178,7 @@ salvos.
 | `Dockerfile` | Programas do container | Se um projeto precisa de um pacote do sistema | Sim |
 
 Não precisa mexer em `install.sh`, `apply.sh`, `start.sh`, `install-deps.sh`,
-`docker-compose.yml` nem `template/`.
+`docker-compose.yml`, `template/` nem `tests/`.
 
 ### De cada projeto
 
@@ -187,6 +189,7 @@ Não precisa mexer em `install.sh`, `apply.sh`, `start.sh`, `install-deps.sh`,
 | `CLAUDE.md` | Regras do projeto: branch base, testes, padrão de PR. Prevalece sobre o desta base |
 | `.nvmrc`, `.tool-versions`, `.ruby-version` | Versão da linguagem |
 | `.claude/skills/` | Skills só do projeto |
+| `.mcp.json` | MCPs só do projeto |
 
 ### Variáveis do `.env`
 
@@ -197,6 +200,7 @@ Não precisa mexer em `install.sh`, `apply.sh`, `start.sh`, `install-deps.sh`,
 | `PROJECT_DIR` | Primeiro projeto |
 | `AGENTS` | Agentes instalados, separados por espaço |
 | `SKILLS_DIR` | Pasta com skills suas ou do time. Opcional |
+| `MCP_DIR` | Pasta com os seus MCPs. Vazio usa `mcp/`, desta base |
 | `ORCA_PORT` | Porta do servidor, só nesta máquina |
 | `NODE_VERSION` | Node de quem não declara versão |
 | `ORCA_HOME` | Onde ficam logins, worktrees e linguagens baixadas |
@@ -207,9 +211,9 @@ Não precisa mexer em `install.sh`, `apply.sh`, `start.sh`, `install-deps.sh`,
 | Mudou | Rode |
 |---|---|
 | `.env`, `Dockerfile` ou `agents/` | `docker compose up -d --build` |
-| `docker-compose.override.yml` | `docker compose up -d` |
+| `docker-compose.override.yml`, `MCP_DIR` ou `SKILLS_DIR` | `docker compose up -d` |
 | `CLAUDE.md` ou `skills/` desta base | `docker compose up -d --force-recreate` |
-| `home/.claude/settings.json` | Nada: vale para as conversas novas |
+| `home/.claude/settings.json` ou cadastro de MCP | Nada: vale para as conversas novas |
 
 ### Skills suas
 
@@ -261,40 +265,142 @@ Uma pessoa faz, uma vez por projeto.
 
 ## Mais de um projeto
 
-O mesmo container atende todos. Antes, siga [Preparar um projeto](#preparar-um-projeto).
+Um container só atende todos os projetos, com o mesmo login, token, agentes e skills. Não clone
+a base de novo.
 
-1. **Monte a pasta.** Crie o `docker-compose.override.yml` nesta base, com uma linha por
-   projeto. Use o caminho completo, igual dos dois lados, e não repita o `PROJECT_DIR`:
+O primeiro projeto você já configurou na instalação: é o `PROJECT_DIR` do `.env`, e ele não
+muda. Cada projeto a mais passa por estes passos. O exemplo acrescenta este:
 
-   ```yaml
-   services:
-     orca:
-       volumes:
-         - /home/voce/projetos/outro:/home/voce/projetos/outro
-   ```
+| | Valor no exemplo | Troque por |
+|---|---|---|
+| Pasta | `/home/voce/projetos/outro` | O caminho completo do projeto. Veja com `pwd` dentro dele |
+| Repositório | `sua-organizacao/outro` | O nome no GitHub |
+| Branch base | `origin/main` | A branch que recebe os PRs desse projeto |
 
-2. **Aplique:** `docker compose up -d`.
-3. **Cadastre**, com a branch base dele:
+Rode todos os comandos na pasta `orca-base`.
+
+### Passo 1: baixar e preparar o projeto
+
+```bash
+git clone git@github.com:sua-organizacao/outro.git ~/projetos/outro
+./apply.sh ~/projetos/outro
+```
+
+Se o projeto já está na sua máquina, pule o `git clone`.
+
+**Resultado:** o `apply.sh` diz `criado` ou `mantido` para o `orca.yaml` e o `.worktreeinclude`.
+O aviso `Outro projeto já está no .env` é esperado.
+
+Se ele **criou** os arquivos, o projeto ainda não estava preparado: siga também
+[Preparar um projeto](#preparar-um-projeto). Se **manteve**, alguém do time já fez isso.
+
+### Passo 2: mostrar a pasta ao container
+
+O container só enxerga as pastas que você listar. Abra o arquivo, que é só seu e não vai para o
+Git:
+
+```bash
+nano docker-compose.override.yml
+```
+
+Se ele não existe, cole isto. Se já existe, acrescente só a última linha, dentro de `volumes`:
+
+```yaml
+services:
+  orca:
+    volumes:
+      - /home/voce/projetos/outro:/home/voce/projetos/outro
+```
+
+- O caminho é completo, sem `~`, e **igual dos dois lados** do `:`.
+- Use espaços, não tab, e mantenha o alinhamento.
+- Não inclua o projeto do `PROJECT_DIR`.
+
+Com três projetos ou mais, é uma linha para cada:
+
+```yaml
+services:
+  orca:
+    volumes:
+      - /home/voce/projetos/outro:/home/voce/projetos/outro
+      - /home/voce/projetos/mais-um:/home/voce/projetos/mais-um
+```
+
+### Passo 3: aplicar
+
+Isso recria o container. **Espere os agentes terminarem**, porque eles são interrompidos. Login,
+worktrees e projetos já cadastrados continuam salvos.
+
+```bash
+docker compose up -d
+docker compose exec orca ls /home/voce/projetos/outro
+```
+
+**Resultado:** o segundo comando lista os arquivos do projeto. Se a lista vier vazia ou der erro,
+o caminho do passo 2 está errado: corrija e repita.
+
+### Passo 4: cadastrar no Orca
+
+O primeiro comando inclui o projeto, e o segundo define a branch base dele:
+
+```bash
+docker compose exec orca orca-ide repo add --path /home/voce/projetos/outro
+docker compose exec orca orca-ide repo set-base-ref --repo path:/home/voce/projetos/outro --ref origin/main
+docker compose exec orca orca-ide repo list
+```
+
+**Resultado:** a lista mostra todos os projetos, e o novo aparece na barra lateral do Orca IDE:
+
+```
+<id>  meu-projeto  /home/voce/projetos/meu-projeto
+<id>  outro        /home/voce/projetos/outro
+```
+
+### Passo 5: conferir o token
+
+```bash
+docker compose exec orca gh pr list -R sua-organizacao/outro
+```
+
+**Resultado:** lista os PRs, ou não mostra nada se não houver. Se der
+`Could not resolve to a Repository`, depende do seu token:
+
+| Seu token | O que fazer |
+|---|---|
+| Clássico (`ghp_`) | Ele já acessa todos os seus repositórios. Confira o nome e se a sua conta tem acesso |
+| Limitado (`github_pat_`) | Abra-o em <https://github.com/settings/personal-access-tokens>, inclua o repositório em **Repository access** e salve. O valor não muda, mas a organização pode pedir nova aprovação |
+
+### Passo 6: testar
+
+No Orca IDE, clique no **+** do projeto **outro** e crie uma worktree de teste, em `orca-base` e a
+partir de `origin/main`. No chat, envie:
+
+```
+Sem alterar nada: em qual pasta e branch você está, e quais regras do projeto você leu?
+```
+
+**Resultado:** a pasta fica em `home/orca/workspaces/outro/`, e as regras são as desse projeto.
+Pode apagar a worktree e começar a [usar](#usar).
+
+### No dia a dia
+
+- Confira o projeto e a branch de origem ao criar cada worktree: a branch base muda de um projeto
+  para outro.
+- Worktrees de projetos diferentes trabalham ao mesmo tempo.
+- Se um card envolve dois projetos, crie uma worktree e um PR em cada.
+
+### Tirar um projeto
+
+1. Apague as worktrees dele no Orca IDE, depois de enviar o que quiser guardar.
+2. Esconda da barra lateral:
 
    ```bash
-   docker compose exec orca orca-ide repo add --path /home/voce/projetos/outro
-   docker compose exec orca orca-ide repo set-base-ref --repo path:/home/voce/projetos/outro --ref origin/main
+   docker compose exec orca orca-ide repo hide --repo path:/home/voce/projetos/outro
    ```
 
-4. **Confira o token:**
+3. Apague a linha dele no `docker-compose.override.yml` e rode `docker compose up -d`.
 
-   ```bash
-   docker compose exec orca gh pr list -R sua-organizacao/outro
-   ```
-
-   - **Token clássico:** não precisa mudar nada. Ele já acessa todos os seus repositórios.
-   - **Token limitado:** abra-o em <https://github.com/settings/personal-access-tokens> e inclua
-     o repositório em **Repository access**. O valor não muda, mas pode precisar de nova
-     aprovação.
-
-Para tirar um projeto, apague as worktrees dele no Orca, rode
-`docker compose exec orca orca-ide repo hide --repo path:<pasta>`, apague a linha do
-`docker-compose.override.yml` e aplique de novo. A sua pasta não é apagada.
+A pasta do projeto na sua máquina não é apagada.
 
 ## Agentes
 
@@ -337,9 +443,80 @@ Crie `agents/<nome>.sh` com o comando de instalação e a configuração que rec
 permissão, como em `agents/codex.sh`, e inclua o nome em `AGENTS`. O Orca precisa conhecê-lo:
 veja em **Configurações → Agentes**.
 
+## MCPs
+
+MCP é um servidor que dá ferramentas ao agente, como consultar um banco. O container não usa os
+da sua máquina: cadastre os que quiser. O cadastro fica salvo em `home/`.
+
+| MCP | Como ligar |
+|---|---|
+| Criado por você | Coloque na pasta de MCPs e cadastre, como abaixo |
+| De um projeto só | No `.mcp.json` do projeto. Se o Git o ignora, inclua no `.worktreeinclude` |
+| Conectores da sua conta Claude | Já aparecem. Para desligar, use `/mcp` no Claude do container |
+
+### Criar um MCP
+
+A pasta é a `mcp/`, desta base, ou a que você puser em `MCP_DIR`, no `.env`. No container, ela
+aparece como `/opt/mcp`, só para leitura.
+
+1. Crie a pasta e instale o SDK, na sua máquina ou em qualquer lugar com Node:
+
+   ```bash
+   mkdir mcp/meu-mcp && cd mcp/meu-mcp
+   npm init -y && npm install @modelcontextprotocol/sdk zod
+   ```
+
+2. Crie o `server.mjs`:
+
+   ```js
+   import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+   import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+   import { z } from "zod";
+
+   const server = new McpServer({ name: "meu-mcp", version: "1.0.0" });
+
+   server.registerTool(
+     "somar",
+     { description: "Soma dois números", inputSchema: { a: z.number(), b: z.number() } },
+     async ({ a, b }) => ({ content: [{ type: "text", text: String(a + b) }] }),
+   );
+
+   await server.connect(new StdioServerTransport());
+   ```
+
+3. Cadastre e confira, na pasta da base:
+
+   ```bash
+   docker compose exec orca claude mcp add -s user meu-mcp -- node /opt/mcp/meu-mcp/server.mjs
+   docker compose exec orca claude mcp list
+   ```
+
+4. Abra um chat novo no Orca. Para tirar: `claude mcp remove -s user meu-mcp`.
+
+Se o MCP precisa de variáveis, use `-e NOME=valor` antes do `--`. No Codex, o cadastro é
+separado: `docker compose exec orca codex mcp add meu-mcp -- node /opt/mcp/meu-mcp/server.mjs`.
+
+### MCP que acessa um serviço da sua máquina
+
+Banco ou programa que atende em `127.0.0.1` não é visível para o container. Para liberar,
+acrescente ao `docker-compose.override.yml` e rode `docker compose up -d`. Se o arquivo já tem
+`volumes`, mantenha-o e inclua as três linhas no mesmo nível:
+
+```yaml
+services:
+  orca:
+    network_mode: host
+    ports: !reset []
+    command: orca-ide serve --port ${ORCA_PORT:-6768} --bind 127.0.0.1 --pairing-address 127.0.0.1
+```
+
+Com isso, os agentes alcançam **tudo** o que atende na sua máquina, não só o serviço do MCP. E
+eles conseguem ler os arquivos da pasta de MCPs, inclusive um `.env`: use credencial local e só
+de leitura.
+
 ## O que muda na sua máquina
 
-Node, Claude, Codex, `gh`, skills e containers que você já tem continuam iguais. O container usa
+Node, Claude, Codex, `gh`, skills, MCPs e containers que você já tem continuam iguais. O container usa
 os dele, com login e configuração próprios em `home/`. Só isto muda:
 
 - **Aplicativo:** `~/.local/opt/orca-ide` e um atalho no menu. Se você já tem o Orca IDE, pule o
@@ -377,7 +554,7 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 - **Os agentes leem os `.env`**, desta base e do projeto, e têm acesso à internet. Não deixe
   credencial de produção neles e nunca os mande para o Git.
 - **Banco e containers locais** não são acessíveis para os agentes. Testes que dependem deles
-  ficam para você rodar.
+  ficam para você rodar, a menos que você [libere a rede da máquina](#mcp-que-acessa-um-serviço-da-sua-máquina).
 - **Disco:** uma worktree com dependências pode passar de 1 GB. Apague depois do merge.
 
 Para testar a própria base: `tests/apply.test.sh`.

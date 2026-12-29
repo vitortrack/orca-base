@@ -55,6 +55,13 @@ for agent in $(cd "$ROOT/agents" && ls -d */); do
   check "agente ${agent%/} tem instalador" test -f "$ROOT/agents/${agent%/}.sh"
 done
 check "codex sem acesso total" refuses grep -q "danger-full-access\|never" "$ROOT/agents/codex/requirements.toml"
+mounts_mcp() {
+  MCP_DIR="$1" docker compose --env-file "$ORCA_BASE_ENV" -f "$ROOT/docker-compose.yml" config --format json |
+    jq -e --arg source "$2" '.services.orca.volumes[] | select(.target == "/opt/mcp") | .source == $source and .read_only'
+}
+check "mcp usa a pasta da base por padrão" mounts_mcp "" "$ROOT/mcp"
+check "mcp usa a pasta do dev" mounts_mcp "$WORK/new" "$WORK/new"
+check "mcp do dev não vai para o git" git -C "$ROOT" check-ignore -q --no-index mcp/meu-mcp/server.mjs
 check "opencode sem merge" jq -e '.permission.bash["gh pr merge *"] == "deny"' "$ROOT/agents/opencode/opencode.json"
 
 mkdir "$WORK/bin"

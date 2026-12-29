@@ -30,6 +30,7 @@ services:
       - ${ORCA_HOME}:${ORCA_HOME}
       - ./CLAUDE.md:${ORCA_HOME}/.claude/CLAUDE.md:ro
       - ${SKILLS_DIR:-./skills}:/opt/skills:ro
+      - ${MCP_DIR:-./mcp}:/opt/mcp:ro
       - ./skills/feature:${ORCA_HOME}/.claude/skills/feature:ro
       - ./skills/master:${ORCA_HOME}/.claude/skills/master:ro
       - ${PROJECT_DIR}:${PROJECT_DIR}
