@@ -1,0 +1,5 @@
+scripts:
+  setup: |
+    command -v install-deps >/dev/null || { echo "Fora do orca-base: instale as dependências do seu jeito."; exit 0; }
+    install-deps
+setupAgentStartupPolicy: wait-for-setup

@@ -1,0 +1,35 @@
+name: orca-base
+
+services:
+  orca:
+    build:
+      context: .
+      args:
+        AGENTS: ${AGENTS:-claude}
+        NODE_VERSION: ${NODE_VERSION:-24}
+        HOST_UID: ${HOST_UID:-1000}
+        HOST_GID: ${HOST_GID:-1000}
+    init: true
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOME: ${ORCA_HOME:?rode ./apply.sh /caminho/do/projeto}
+      DO_NOT_TRACK: "1"
+      PATH: ${ORCA_HOME}/.local/share/mise/shims:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      GIT_AUTHOR_NAME: ${GIT_USER_NAME:-}
+      GIT_AUTHOR_EMAIL: ${GIT_USER_EMAIL:-}
+      GIT_COMMITTER_NAME: ${GIT_USER_NAME:-}
+      GIT_COMMITTER_EMAIL: ${GIT_USER_EMAIL:-}
+    working_dir: ${PROJECT_DIR:?rode ./apply.sh /caminho/do/projeto}
+    command: orca-ide serve --port ${ORCA_PORT:-6768} --bind 0.0.0.0 --pairing-address 127.0.0.1
+    ports:
+      - "127.0.0.1:${ORCA_PORT:-6768}:${ORCA_PORT:-6768}"
+    volumes:
+      - ${ORCA_HOME}:${ORCA_HOME}
+      - ./CLAUDE.md:${ORCA_HOME}/.claude/CLAUDE.md:ro
+      - ${SKILLS_DIR:-./skills}:/opt/skills:ro
+      - ./skills/feature:${ORCA_HOME}/.claude/skills/feature:ro
+      - ./skills/master:${ORCA_HOME}/.claude/skills/master:ro
+      - ${PROJECT_DIR}:${PROJECT_DIR}

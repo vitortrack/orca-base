@@ -1,0 +1,8 @@
+allowed_approval_policies = ["on-request"]
+allowed_sandbox_modes = ["read-only", "workspace-write"]
+
+[rules]
+prefix_rules = [
+  { pattern = [{ token = "gh" }, { token = "pr" }, { token = "merge" }], decision = "forbidden", justification = "O merge é feito por uma pessoa." },
+  { pattern = [{ token = "git" }, { token = "push" }, { any_of = ["--force", "-f"] }], decision = "forbidden", justification = "Push forçado não é permitido." },
+]
