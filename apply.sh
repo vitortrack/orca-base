@@ -24,7 +24,7 @@ copy_if_missing() {
 configure_compose() {
   if [ -e "$ENV_FILE" ]; then
     echo "mantido: $ENV_FILE"
-    grep -qxF "PROJECT_DIR=$PROJECT" "$ENV_FILE" || echo "Outro projeto já está no .env. Para usar os dois, veja \"Mais de um projeto\" no README."
+    grep -qxF "PROJECT_DIR=$PROJECT" "$ENV_FILE" || echo "Outro projeto já está no .env. Para usar os dois, veja \"Adicionar um projeto\" no README."
     return
   fi
   mkdir -p "$BASE/home/.claude/skills"
