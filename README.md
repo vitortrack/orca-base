@@ -432,6 +432,9 @@ salvos.
 
 ## Arquivos configuráveis
 
+As duas tabelas são um resumo. Cada arquivo está explicado logo depois, com exemplo: o que é, quem lê, como
+age e quando mudar.
+
 ### Desta base
 
 | Arquivo | Objetivo | Quando mexer | Vai para o Git? |
@@ -461,11 +464,28 @@ Não precisa mexer em `install.sh`, `apply.sh`, `start.sh`, `install-deps.sh`,
 | `.claude/skills/` | Skills só do projeto |
 | `.mcp.json` | MCPs só do projeto |
 
-### Exemplos
+### O que acontece ao criar uma worktree
 
-Um exemplo de cada arquivo que você pode precisar mudar. Os do projeto ficam na raiz dele.
+Esta ordem ajuda a entender para que serve cada arquivo do projeto:
 
-**`orca.yaml`**, no projeto: o que roda em cada worktree nova.
+1. O Orca cria a pasta da worktree e a branch, a partir da branch base. Vêm só os arquivos que estão no Git.
+2. Lê o `.worktreeinclude` e copia da sua pasta principal o que o Git não guarda, como o `.env`.
+3. Lê o `orca.yaml` e roda o script dele, que chama o `install-deps`.
+4. O `install-deps` lê a versão da linguagem (`.nvmrc`, `.tool-versions` ou `.ruby-version`) e instala as
+   dependências.
+5. O agente começa e lê o `CLAUDE.md`, as skills e o `.mcp.json`.
+
+### Arquivos do projeto, um a um
+
+Ficam na raiz do projeto, e não nesta base.
+
+#### `orca.yaml`
+
+**O que é:** a receita que o Orca segue em cada worktree nova do projeto. O Orca só lê e executa: ele não
+sabe se o projeto usa Node ou Python, nem confere se a instalação ficou certa. Quem descobre isso é o
+[`install-deps`](#o-que-o-install-deps-instala-e-verifica), chamado pela receita.
+
+**Quem cria:** o `./apply.sh`, se o projeto ainda não tem um. O conteúdo é este:
 
 ```yaml
 scripts:
@@ -475,22 +495,114 @@ scripts:
 setupAgentStartupPolicy: wait-for-setup
 ```
 
-**`.worktreeinclude`**, no projeto: um caminho por linha. `**/` quer dizer "em qualquer pasta".
+| Linha | O que faz |
+|---|---|
+| `scripts:` | Abre a lista de scripts |
+| `setup: \|` | O que rodar ao criar a worktree. Tudo que está alinhado abaixo é comando de terminal |
+| `command -v install-deps ...` | Confere se o `install-deps` existe. Fora do container ele não existe: avisa e termina, sem erro |
+| `install-deps` | Instala as dependências |
+| `setupAgentStartupPolicy: wait-for-setup` | O agente só começa quando o script termina bem. O outro valor, `start-immediately`, começa sem esperar |
+
+**Como o Orca usa:**
+
+- **Quando roda:** uma vez por worktree, na criação, depois de copiar o `.env`. Antes, ele pede a
+  [sua confirmação](#o-script-de-configuração).
+- **Onde roda:** dentro da pasta da worktree, em um terminal que você pode acompanhar.
+- **Qual versão vale:** a que está **na branch de origem, no GitHub**. Mudou o arquivo na sua pasta e não
+  levou por PR? A worktree nova ainda usa o antigo.
+- **Se o script falhar:** a worktree é criada, mas o **agente não começa**. Leia o erro no terminal dela,
+  corrija, rode `install-deps` e abra o agente.
+- **Se você tem um script local** nas configurações do Orca, ele roda **no lugar** do `orca.yaml`, só para você.
+
+**Quando mudar:** se o projeto precisa de mais um passo. Coloque uma linha abaixo de `install-deps`, com o
+mesmo alinhamento:
+
+```yaml
+    install-deps
+    npm run codegen
+```
+
+**Cuidado:** ele roda comandos na worktree de todos os devs. Confira-o quando aparecer em um PR, e
+nunca escreva senha ou token nele.
+
+O Orca aceita outros campos, que esta base não usa. Veja a [documentação dele](https://orca.dev/docs).
+
+#### `.worktreeinclude`
+
+**O que é:** a lista de arquivos que o Orca copia da sua pasta principal do projeto para a worktree nova.
+Sem ela, a worktree nasce sem `.env`, porque esse arquivo não vai para o Git.
+
+**Quem cria:** o `./apply.sh`, com os `.env`, os `CLAUDE.md`, as configurações do Claude e o `.mcp.json`.
 
 ```
+# um caminho por linha; esta linha é um comentário
 .env
 **/.env
 config/local.json
+certificados/
 ```
 
-**`.tool-versions`**, no projeto: uma linguagem por linha, com a versão.
+| Escreva | Copia |
+|---|---|
+| `.env` | Só o da raiz |
+| `**/.env` | Os de qualquer pasta |
+| `certificados/` | A pasta inteira |
 
-```
-nodejs 20.20.2
-python 3.12
-```
+**Como o Orca usa:**
 
-**`.mcp.json`**, no projeto: um MCP que todos os devs do projeto usam.
+- **Só copia o que o Git ignora**, isto é, o que está no `.gitignore`. O que já está no Git vem junto com a
+  branch. Um arquivo novo, que não está em nenhum dos dois, não é copiado.
+- **Arquivo que não existe** na sua pasta é pulado, sem erro.
+- **É uma cópia, feita uma vez.** Mudar o `.env` da worktree não muda o seu, e mudar o seu não atualiza as
+  worktrees que já existem.
+- **Qual versão vale:** a que está na **sua pasta principal**, mesmo sem commit. É o contrário do
+  `orca.yaml`.
+- **Limite:** 2 GB ou 50 mil arquivos. O que passar disso não é copiado, e o Orca avisa.
+
+**Quando mudar:** se o projeto guarda configuração em outro arquivo ignorado pelo Git. Não inclua
+`node_modules` nem `.venv`: quem os cria é o `install-deps`.
+
+#### `.nvmrc`, `.tool-versions` e `.ruby-version`
+
+**O que são:** dizem a versão da linguagem. Basta um.
+
+**Quem lê:** o `mise`, um programa do container que baixa e troca versões. O `install-deps` o chama. A versão
+baixada fica em `home/` e serve para as próximas worktrees. O `node` ou `python` digitado na pasta do projeto já
+é o da versão certa.
+
+| Arquivo | Para | Exemplo |
+|---|---|---|
+| `.nvmrc` | Só Node | `20.20.2` |
+| `.ruby-version` | Só Ruby | `3.1.3` |
+| `.tool-versions` | Qualquer linguagem, uma por linha | `nodejs 20.20.2` e, na outra linha, `python 3.12` |
+
+**Sem nenhum:** o projeto usa o Node do `NODE_VERSION`, no `.env` da base, e o Python do sistema. O
+`.python-version` e o campo `engines` do `package.json` **não são lidos**. Mais casos em
+[Ajuste por linguagem](#ajuste-por-linguagem).
+
+#### `CLAUDE.md`
+
+**O que é:** as regras do projeto, em texto comum: comandos de teste, branch base, padrão de PR e cuidados.
+
+**Quem lê:** o agente, no início de cada conversa. Ele lê também o `CLAUDE.md` desta base. Se os dois
+discordam, vale o do projeto. O Codex lê o mesmo arquivo.
+
+**O que ele não faz:** não instala nada e não bloqueia comando. É orientação. Para bloquear de verdade, use as
+[permissões](#homeclaudesettingsjson-e-agentsclaude-settingsjson).
+
+**Quando mudar:** quando o agente erra a mesma coisa duas vezes. Veja o modelo em
+[escrever as regras do projeto](#passo-8-escrever-as-regras-do-projeto).
+
+#### `.claude/skills/`
+
+**O que é:** passo a passo de uma tarefa que só existe nesse projeto. Cada pasta com um `SKILL.md` é uma skill.
+
+**Como age:** o agente vê só o nome e a descrição. Lê o resto quando você a chama com `/nome` ou quando o pedido
+combina com a descrição. O formato está em [Skills suas](#skills-suas).
+
+#### `.mcp.json`
+
+**O que é:** os [MCPs](#mcps) que todos os devs do projeto usam.
 
 ```json
 {
@@ -503,8 +615,108 @@ python 3.12
 }
 ```
 
-**`home/.claude/settings.json`**, na base: `allow` libera um comando sem perguntar, e `deny` bloqueia.
-Acrescente linhas às listas que já existem, sem apagar as outras. O `*` vale por qualquer texto.
+**Como age:** ao abrir a conversa, o Claude inicia o programa de `command` com os `args` e passa a ter as
+ferramentas dele. Na primeira vez, pede a sua aprovação. O programa roda **no container**: precisa existir
+lá. Não escreva senha nesse arquivo, porque ele vai para o Git.
+
+### O que o `install-deps` instala e verifica
+
+É um comando do container. Roda sozinho em cada worktree nova, e você pode rodá-lo de novo quando quiser,
+no terminal dela. Ele procura estes arquivos, nesta ordem, em todas as pastas do projeto:
+
+| Ordem | Se encontrar | Faz | Se falhar |
+|---|---|---|---|
+| 1 | `.gitmodules`, na raiz | Baixa os submódulos | Para, com erro |
+| 2 | Arquivo de versão, na raiz | Baixa a linguagem na versão pedida | Para, com erro |
+| 3 | `Gemfile` | `bundle install` | Avisa e segue |
+| 4 | `requirements.txt` | Cria um `.venv` na mesma pasta e instala nele | Avisa e segue |
+| 5 | `package.json` com `yarn.lock` | `yarn install`, nas versões do lock | Avisa e tenta sem exigir o lock exato |
+| 5 | `package.json` com `package-lock.json` | `npm ci`, nas versões do lock | Avisa e tenta sem exigir o lock exato |
+| 5 | `package.json` com `bun.lock` | `bun install`, nas versões do lock | Para, com erro |
+| 5 | `package.json` e nenhum lock no projeto | `npm install`, só na primeira pasta | Para, com erro |
+
+- **Mais de uma pasta**, como `api/` e `web/`: instala em cada uma que tem lock. Se só algumas têm, as outras
+  são puladas, com o aviso `sem lock, ignorado`.
+- **Só vê arquivos que estão no Git.** Um `package.json` novo, sem `git add`, não conta.
+- **"Para, com erro"** quer dizer que o agente não começa. Vale também quando a segunda tentativa do yarn ou
+  do npm falha.
+- **O que ele não faz:** não cria o `.env`, não sobe banco, não roda build nem testes, não altera o lock e não
+  instala pacote do sistema.
+
+### Arquivos desta base, um a um
+
+#### `.env`
+
+**O que é:** as suas variáveis: token, nome, pasta do projeto, agentes e porta. **Não confunda** com o `.env`
+do projeto, que tem as chaves do sistema.
+
+**Quem lê:** o Docker, ao subir o container. Mudou? Só vale depois de
+[aplicar](#como-aplicar-a-mudança). O `./apply.sh` o cria a partir do `.env.example`, que é só o modelo.
+
+**Cuidado:** tem o seu token. Não mande para ninguém. O Git o ignora. Cada linha está explicada em
+[Variáveis do `.env`](#variáveis-do-env).
+
+#### `docker-compose.yml` e `docker-compose.override.yml`
+
+**O que são:** o primeiro descreve o container: imagem, porta, pastas que ele enxerga e comando que liga o
+servidor do Orca. É igual para todos: não mexa nele. O segundo é **seu**: o Docker soma os dois ao subir.
+
+**Quando criar o segundo:** para [mostrar outro projeto ao container](#passo-3-mostrar-a-pasta-ao-container)
+ou [liberar a rede](#mcp-que-acessa-um-serviço-da-sua-máquina). Exemplo com mais um projeto:
+
+```yaml
+services:
+  orca:
+    volumes:
+      - /home/voce/projetos/outro:/home/voce/projetos/outro
+```
+
+#### `Dockerfile`
+
+**O que é:** a lista do que já vem instalado no container, igual para todos: Node, Git, `gh`, `jq`,
+`ripgrep`, `cmake`, o suporte a `.venv` do Python, o `mise`, o servidor do Orca e os agentes do `AGENTS`.
+
+**Quando mudar:** se um projeto precisa de um pacote do sistema. Acrescente o nome à linha do
+`apt-get install`. Aqui entrou o `ffmpeg`:
+
+```dockerfile
+  && apt-get install -y --no-install-recommends cmake ffmpeg gh jq python3-venv ripgrep \
+```
+
+**Não use para** dependência de projeto, como um pacote do npm: ela vai no `package.json`.
+
+#### `CLAUDE.md` desta base
+
+**O que é:** as regras que valem em todos os projetos: idioma, tamanho da mudança, nome da branch, quando
+fazer commit e o que nunca fazer. O agente o lê no início de cada conversa, junto com o do projeto.
+
+**Quando mudar:** para uma regra de **todo o time**. Regra de um projeto vai no `CLAUDE.md` dele, e
+preferência só sua, em [`home/.claude/rules/`](#os-prs-de-cada-dev).
+
+#### `skills/`
+
+**O que é:** os dois fluxos que vêm com a base:
+
+| Skill | O que faz |
+|---|---|
+| `/feature` | Um pedido, do início ao PR: prepara a branch, implementa, testa, envia e abre o PR |
+| `/master` | Divide um pedido grande, abre um agente por parte, cada um na sua worktree, e confere os PRs |
+
+As duas continuam ligadas quando você usa a [sua pasta de skills](#skills-suas).
+
+#### `home/.claude/settings.json` e `agents/claude-settings.json`
+
+**O que são:** o que o Claude pode fazer sem perguntar e o que é bloqueado. O segundo é o modelo do time. O
+`./apply.sh` o copia para o primeiro **só na instalação**: mudar o modelo depois não altera o seu.
+
+| Campo | O que faz |
+|---|---|
+| `defaultMode: auto` | O Claude decide sozinho o que é seguro e pergunta quando há risco |
+| `disableBypassPermissionsMode` | Impede ligar o modo sem nenhuma permissão |
+| `allow` | Libera sem perguntar. Já vem com enviar a própria branch e abrir PR |
+| `deny` | Bloqueia sempre. Já vem com o merge e o push forçado |
+
+Acrescente linhas às listas que já existem, sem apagar as outras. O `*` vale por qualquer texto:
 
 ```json
 {
@@ -515,19 +727,39 @@ Acrescente linhas às listas que já existem, sem apagar as outras. O `*` vale p
 }
 ```
 
-**`Dockerfile`**, na base: para instalar um pacote do sistema, acrescente o nome à linha do
-`apt-get install`. Aqui entrou o `ffmpeg`:
+#### `agents/`
 
-```dockerfile
-  && apt-get install -y --no-install-recommends cmake ffmpeg gh jq python3-venv ripgrep \
-```
+**O que é:** como instalar cada agente e as permissões dele.
 
-**`docker-compose.override.yml`**, na base: veja em
-[mostrar a pasta ao container](#passo-3-mostrar-a-pasta-ao-container) e em
-[liberar a rede](#mcp-que-acessa-um-serviço-da-sua-máquina).
+| Arquivo | O que faz |
+|---|---|
+| `claude.sh`, `codex.sh`, `opencode.sh` | Instalam o agente, se o nome dele está no `AGENTS` |
+| `codex/config.toml` | Como o Codex pede permissão e quais regras lê |
+| `codex/requirements.toml` | O que ele nunca pode fazer: merge e push forçado |
+| `opencode/opencode.json` | O mesmo, para o OpenCode |
 
-**`CLAUDE.md`**, no projeto: veja o modelo em
-[escrever as regras do projeto](#passo-8-escrever-as-regras-do-projeto).
+#### `mcp/`
+
+**O que é:** a pasta dos MCPs que você cria, uma pasta para cada. O container a enxerga em `/opt/mcp`, só para
+leitura. Colocar o programa ali não basta: [cadastre-o](#criar-um-mcp).
+
+#### `home/`
+
+**O que é:** a pasta pessoal do container. Guarda o login do Claude, as worktrees, as conversas e as
+linguagens baixadas. Por isso nada se perde ao recriar o container.
+
+**Cuidado:** apagá-la apaga também as worktrees e o trabalho que ainda não foi enviado ao GitHub.
+
+#### Os que você só executa, sem editar
+
+| Arquivo | O que faz | Quando roda |
+|---|---|---|
+| `install.sh` | Confere os programas necessários e instala o Orca IDE | Você, uma vez |
+| `apply.sh` | Cria o `orca.yaml` e o `.worktreeinclude` no projeto, e o `.env` desta base. Nunca altera o que já existe | Você, uma vez por projeto |
+| `template/` | Os modelos que o `apply.sh` copia | Não roda |
+| `start.sh` | Liga as skills e leva as regras aos outros agentes | Sozinho, sempre que o container liga |
+| `install-deps.sh` | O [`install-deps`](#o-que-o-install-deps-instala-e-verifica) | Sozinho, em cada worktree nova |
+| `tests/` | Testes desta base | Só para quem altera a base |
 
 ### Variáveis do `.env`
 
@@ -1157,6 +1389,8 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 | "Não foi possível pesquisar em GitHub" ao criar worktree | Não impede nada. Use o texto como nome |
 | Worktree sem dependências | O `orca.yaml` não está na branch base, ou a configuração estava desligada. Rode `install-deps` nela |
 | `install-deps: command not found` | A worktree está em **Linux local**, ou a imagem é antiga: `docker compose up -d --build --wait` |
+| A worktree foi criada, mas o agente não começou | O script do [`orca.yaml`](#orcayaml) falhou. Leia o erro no terminal dela, corrija, rode `install-deps` e abra o agente |
+| O `.env` não veio para a worktree | Ele não existe na sua pasta principal, não está no `.gitignore` ou falta no [`.worktreeinclude`](#worktreeinclude) |
 | Aviso de que a instalação pelo lock falhou | As dependências foram instaladas. Rode `npm install` e leve o lock por PR |
 | O build falha com `ECONNREFUSED 127.0.0.1` | Rode `NODE_OPTIONS=--dns-result-order=ipv4first npm run build` |
 | O build reclama de variável ausente | Falta o `.env` do projeto na sua pasta principal. Crie-o e abra uma worktree nova |
