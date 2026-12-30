@@ -402,10 +402,52 @@ aperte `Ctrl+C`.
 - A sua máquina precisa ter o que o projeto usa, como o Node, na mesma versão.
 - As dependências já estão na worktree. Não precisa instalar de novo.
 - **`port already in use`:** o projeto já está rodando em outra pasta. Pare-o antes.
-- **O projeto sobe com Docker Compose?** Pare antes o da pasta principal. Rodando de outra pasta, o Docker pode
-  criar outro banco, vazio. Veja no README do projeto como usar o que você já tem.
+- **O projeto sobe com Docker Compose?** Veja abaixo como usar o mesmo banco em todas as pastas.
 
 Testes automáticos você pode pedir ao agente: eles rodam no container.
+
+**Quer receber o comando pronto?** O agente não tem acesso ao Docker da sua máquina, por segurança. Mas ele pode
+terminar cada pedido com o comando para você colar no terminal. É opcional e só seu. Crie o arquivo
+`home/.claude/rules/rodar-local.md`, nesta base:
+
+```markdown
+# Rodar o projeto
+
+- Você não tem Docker, e isso é de propósito. Não tente instalar nem contornar.
+- Quando a mudança precisa de restart ou rebuild para ser vista, termine com o comando pronto para eu colar no
+  terminal da minha máquina: `cd <caminho completo da sua pasta> && docker compose up -d --build <serviços>`.
+- Nunca sugira comando que apague volume, como `docker compose down -v`.
+```
+
+Vale nas conversas novas. Para desligar, apague o arquivo.
+
+#### Usar o mesmo banco em todas as worktrees
+
+O Docker Compose dá aos volumes o nome da **pasta**. Por isso, ao subir o projeto pela worktree, ele criaria
+outro banco, vazio. Para todas as pastas usarem o mesmo, fixe o nome do projeto.
+
+1. Na pasta principal do projeto, com ele no ar, veja o nome atual. É a primeira coluna:
+
+   ```bash
+   docker compose ls
+   ```
+
+2. Acrescente este nome ao `.env` da raiz do projeto, o mesmo que o Docker Compose lê:
+
+   ```bash
+   COMPOSE_PROJECT_NAME=meu-projeto
+   ```
+
+   Se o projeto usa outro arquivo no desenvolvimento, acrescente também
+   `COMPOSE_FILE=docker-compose.dev.yml`. Não leve essas linhas para um servidor.
+
+3. As worktrees novas já recebem o `.env` assim. Nas que já existem, acrescente as mesmas linhas.
+4. Na pasta da worktree, suba o projeto: `docker compose up -d --build`.
+
+- **Uma versão por vez:** a da worktree entra no lugar da que está no ar, com o mesmo banco. Para voltar, rode o
+  mesmo comando na pasta principal. Faça isso também antes de apagar a worktree.
+- **Mudanças no banco ficam:** uma migration da branch continua lá quando você volta para outra.
+- **Nunca rode `docker compose down -v`:** ele apaga o banco, que agora é de todas as pastas.
 
 ### Os PRs de cada dev
 
@@ -1388,8 +1430,18 @@ Se o arquivo já tem `volumes`, deixe-o como está, no mesmo alinhamento das tr�
 Antes de liberar, saiba que:
 
 - os agentes passam a alcançar **tudo** o que atende na sua máquina, não só esse serviço;
-- eles conseguem ler a pasta de MCPs, inclusive um `.env` que esteja nela. Use credencial local e só
-  de leitura.
+- eles conseguem ler a pasta de MCPs, inclusive um `.env` que esteja nela. Use só credencial **local**, nunca a
+  de um servidor.
+
+**Consultar ou também alterar?** Quem decide é a credencial que você dá ao MCP:
+
+| Você quer que o agente | Dê ao MCP |
+|---|---|
+| Só consulte | Um usuário do banco que só lê. É o mais seguro |
+| Consulte, crie e altere dados | Um usuário com escrita, só no banco da sua máquina |
+
+Com escrita, o agente grava de verdade, no mesmo banco que o seu projeto usa. Faça uma cópia antes, se os
+dados forem difíceis de refazer.
 
 ## O que muda na sua máquina
 
