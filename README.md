@@ -184,7 +184,8 @@ Se o projeto é privado, o Git pergunta duas coisas:
 Para o Git lembrar por 8 horas e não perguntar toda vez, rode antes, se quiser:
 `git config --global credential.helper 'cache --timeout=28800'`.
 
-Se o projeto usa um `.env`, [crie-o agora](#passo-1-baixar-o-projeto).
+**O projeto já tem um `.env`?** Deixe como está: nada nesta instalação o altera. Se ele usa um e você ainda não
+tem, [crie-o agora](#passo-1-baixar-o-projeto).
 
 Agora baixe a base, instale o aplicativo e prepare o projeto:
 
@@ -207,13 +208,25 @@ passo [Conferir](#7-conferir) diz como continuar. Se **manteve**, alguém do tim
 
 Rode os próximos comandos sempre na pasta `orca-base`.
 
-### 3. Preencher o `.env`
+### 3. Preencher o `.env` da base
+
+São **dois arquivos `.env` diferentes**, em pastas diferentes. Neste passo, você mexe só no da base:
+
+| | `.env` do projeto | `.env` da base |
+|---|---|---|
+| Onde fica | `~/projetos/meu-projeto/.env` | `~/projetos/orca-base/.env` |
+| O que guarda | Banco, chaves e endereços do sistema | Seu nome, seu token do GitHub e a pasta do projeto |
+| Quem cria | Você ou o time. Se já existe, **não mude nada** | O `apply.sh`, no passo anterior |
+| Quem usa | O seu projeto. O Orca o copia para cada worktree nova | O container do Orca |
+
+Não copie o conteúdo de um para o outro. Abra o da base:
 
 ```bash
+cd ~/projetos/orca-base
 nano .env
 ```
 
-O `.env` guarda as suas configurações, uma por linha, no formato `NOME=valor`. Não use aspas nem espaço
+Ele tem uma configuração por linha, no formato `NOME=valor`. Não use aspas nem espaço
 em volta do `=`. Você só mexe nestas três linhas:
 
 ```bash
