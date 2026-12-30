@@ -107,11 +107,29 @@ Troque estes valores dos exemplos pelos seus:
 | `/home/voce` | A sua pasta pessoal |
 | `sua-organizacao` | O nome da empresa no GitHub |
 | `meu-projeto` | A pasta do seu projeto |
+| `outro` | A pasta do segundo projeto, em [Adicionar um projeto](#adicionar-um-projeto) |
+| `Card-1180` | O número do seu card |
 | `develop` | A branch base do seu projeto |
 
 ## Instalar
 
-Uma vez por dev, em um computador com Linux de 64 bits (x86_64). Confira se tem o necessário:
+Você faz isto **uma vez**, em um computador com Linux de 64 bits (x86_64). Siga na ordem, porque cada passo usa o
+resultado do anterior:
+
+| Passo | O que você faz | O que passa a existir |
+|---|---|---|
+| [Antes](#antes-de-instalar) | Confere os programas | Git e Docker funcionando |
+| [1](#1-criar-o-token-do-github) | Cria o token | A senha que o agente usa para abrir PR em seu nome |
+| [2](#2-baixar) | Baixa o projeto e a base, e roda dois scripts | O aplicativo Orca IDE e o `.env` da base |
+| [3](#3-preencher-o-env-da-base) | Cola o token no `.env` da base | A base sabe quem você é |
+| [4](#4-subir-e-entrar-no-claude) | Liga o container e entra no Claude | O servidor do Orca no ar |
+| [5](#5-cadastrar-o-projeto) | Cadastra o projeto | O servidor sabe em qual projeto trabalhar |
+| [6](#6-conectar-o-orca-ide) | Conecta o aplicativo ao servidor | O projeto aparece na tela |
+| [7](#7-conferir) | Cria uma worktree de teste | A certeza de que tudo funciona |
+
+### Antes de instalar
+
+Confira se você tem o necessário:
 
 ```bash
 git --version
@@ -163,13 +181,17 @@ nome dele. Escolha um dos tipos:
 3. Marque só o escopo **`repo`**.
 4. Gere e copie o valor, que começa com `ghp_`.
 
+**Guarde o valor até o passo 3.** O GitHub só o mostra uma vez. Se perder, crie outro.
+
 Como os agentes conseguem ler o token, troque o clássico pelo limitado assim que puder e apague
 o antigo.
 
 ### 2. Baixar
 
-Baixe o projeto em que vai trabalhar. Se ele já está na sua máquina, pule este bloco, atualize a branch base
-com `git pull` e use a pasta dele nos próximos:
+São duas pastas: a do **projeto**, em que você já trabalha, e a da **base**, que faz o Orca funcionar.
+
+**Baixe o projeto.** Se ele já está na sua máquina, não baixe de novo: entre na pasta dele, vá para a branch base,
+rode `git pull` e siga para **Baixe a base**. Assim você recebe o que o time já preparou.
 
 ```bash
 git clone https://github.com/sua-organizacao/meu-projeto.git ~/projetos/meu-projeto
@@ -184,31 +206,57 @@ Se o projeto é privado, o Git pergunta duas coisas:
 Para o Git lembrar por 8 horas e não perguntar toda vez, rode antes, se quiser:
 `git config --global credential.helper 'cache --timeout=28800'`.
 
-**O projeto já tem um `.env`?** Deixe como está: nada nesta instalação o altera. Se ele usa um e você ainda não
-tem, [crie-o agora](#passo-1-baixar-o-projeto).
+**Confira o `.env` do projeto.** É o arquivo com as senhas e os endereços que o sistema usa:
 
-Agora baixe a base, instale o aplicativo e prepare o projeto:
+- **Já existe:** deixe como está. Nada nesta instalação o altera.
+- **O projeto não usa `.env`:** siga em frente.
+- **Usa, e você ainda não tem:** crie a partir do modelo e peça os valores a quem já trabalha no projeto:
+
+  ```bash
+  cp ~/projetos/meu-projeto/.env.example ~/projetos/meu-projeto/.env
+  nano ~/projetos/meu-projeto/.env
+  ```
+
+**Baixe a base** e entre na pasta dela. Todos os próximos comandos são rodados aqui:
 
 ```bash
 git clone https://github.com/vitortrack/orca-base.git ~/projetos/orca-base
 cd ~/projetos/orca-base
+```
+
+**Instale o aplicativo Orca IDE:**
+
+```bash
 ./install.sh
+```
+
+- **O que faz:** confere os programas necessários, baixa o aplicativo e cria o atalho no menu. Não usa `sudo` e não
+  mexe em projeto nem em `.env`.
+- **Demora:** são cerca de 360 MB, com uma barra de andamento. Se a internet cair, rode de novo: ele continua de
+  onde parou.
+- **Deu certo quando** aparece `Pronto. Abra "Orca IDE" no menu de aplicativos`. Ainda não precisa abrir.
+
+**Ligue a base ao seu projeto.** Troque o caminho pela pasta do seu:
+
+```bash
 ./apply.sh ~/projetos/meu-projeto
 ```
 
-O aplicativo tem cerca de 360 MB, e uma barra mostra o andamento. Se a internet cair, rode o
-`./install.sh` de novo: ele continua de onde parou.
+- **O que faz:** cria o `.env` da base, já com a pasta do projeto, e dois arquivos no projeto: o
+  [`orca.yaml`](#orcayaml) e o [`.worktreeinclude`](#worktreeinclude).
+- **Não apaga nada:** arquivo que já existe fica como está.
+- **Deu certo quando** ele diz, para cada arquivo, uma destas palavras:
 
-O `install.sh` instala o aplicativo Orca IDE, sem `sudo`. O `apply.sh` cria o `.env` desta base e
-prepara o projeto. Troque `~/projetos/meu-projeto` pela pasta do seu.
+| Palavra | O que quer dizer |
+|---|---|
+| `mantido` | O arquivo já existia. No projeto, é sinal de que alguém do time já o preparou |
+| `criado` | O arquivo é novo. Se foi no projeto, **não faça commit agora**: o passo [Conferir](#7-conferir) diz como continuar |
 
-**Resultado:** o `apply.sh` diz `criado` ou `mantido` para o `orca.yaml` e o `.worktreeinclude`. Se
-**criou**, o projeto ainda não estava preparado. Não faça commit deles agora: termine a instalação, e o
-passo [Conferir](#7-conferir) diz como continuar. Se **manteve**, alguém do time já fez isso.
-
-Rode os próximos comandos sempre na pasta `orca-base`.
+O aviso `Falta preencher o GH_TOKEN` é esperado: é o próximo passo.
 
 ### 3. Preencher o `.env` da base
+
+Aqui você diz à base quem é você, para o agente fazer commits e abrir PRs em seu nome.
 
 São **dois arquivos `.env` diferentes**, em pastas diferentes. Neste passo, você mexe só no da base:
 
@@ -235,87 +283,88 @@ GIT_USER_EMAIL=maria@exemplo.com
 GH_TOKEN=github_pat_cole_o_seu_aqui
 ```
 
-Use os **seus** dados: é com eles que saem os commits e os PRs. As outras linhas o `apply.sh` já
-preencheu. A lista completa está em [Variáveis do `.env`](#variáveis-do-env).
+Use os **seus** dados: é com eles que saem os commits e os PRs. O nome e o e-mail já podem estar preenchidos, se você
+os configurou no Git: só confira. As outras linhas o `apply.sh` já preencheu. Salve com `Ctrl+O` e `Enter`, e saia com `Ctrl+X`. A lista completa está em
+[Variáveis do `.env`](#variáveis-do-env).
 
 ### 4. Subir e entrar no Claude
 
-Suba o container. A primeira vez demora alguns minutos. O comando só termina quando o servidor está
-pronto, com a palavra `Healthy`:
+**Ligue o container.** Ele lê o `.env` que você acabou de preencher e liga o servidor do Orca, onde os agentes rodam.
+A primeira vez demora alguns minutos:
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-Confira o token. Deve listar os PRs do projeto, ou não mostrar nada se não houver:
+**Deu certo quando** o comando termina com a palavra `Healthy`.
+
+**Confira o token.** O comando pergunta ao GitHub pelos PRs do projeto:
 
 ```bash
 docker compose exec orca gh pr list
 ```
 
-Entre no Claude, faça o login pelo link e saia com `/exit`. O login fica salvo:
+**Deu certo quando** ele lista os PRs, ou não mostra nada porque não há nenhum. Se der erro, o token está errado ou sem
+acesso ao projeto: corrija o `.env`, rode `docker compose up -d --wait` e tente de novo.
+
+**Entre na sua conta do Claude.** É ela que o agente usa. Faça o login pelo link e saia com `/exit`:
 
 ```bash
 docker compose exec orca claude
 ```
 
+O login fica salvo: você não repete isso ao desligar ou atualizar.
+
 ### 5. Cadastrar o projeto
+
+O container já enxerga a pasta do projeto. Agora você diz ao Orca que ela existe e de qual branch saem as worktrees.
 
 **Fique na pasta da base**, e não na do projeto. O projeto é informado pelo caminho, dentro do comando.
 
-1. Vá para a pasta da base e veja o caminho do seu projeto:
+1. Diga qual é a branch que recebe os PRs do projeto, sem `origin/`. A segunda linha pega sozinha a pasta que está no
+   `.env`:
 
    ```bash
-   cd ~/projetos/orca-base
-   grep PROJECT_DIR .env
+   BRANCH_BASE=develop
+   PROJETO=$(grep '^PROJECT_DIR=' .env | cut -d= -f2-)
+   echo "$PROJETO | $BRANCH_BASE"
    ```
 
-   Aparece algo como `PROJECT_DIR=/home/voce/projetos/meu-projeto`. O caminho é o que vem depois do `=`.
+   Aparece algo como `/home/voce/projetos/meu-projeto | develop`.
 
-2. Cadastre o projeto com esse caminho:
-
-   ```bash
-   docker compose exec orca orca-ide repo add --path /home/voce/projetos/meu-projeto
-   ```
-
-3. Diga qual é a branch base. O caminho é o mesmo, agora depois de `path:` e sem espaço:
+2. Cadastre, defina a branch base e veja a lista. É só colar:
 
    ```bash
-   docker compose exec orca orca-ide repo set-base-ref \
-     --repo path:/home/voce/projetos/meu-projeto \
-     --ref origin/develop
-   ```
-
-4. Confira. O projeto deve aparecer na lista:
-
-   ```bash
+   docker compose exec orca orca-ide repo add --path "$PROJETO"
+   docker compose exec orca orca-ide repo set-base-ref --repo "path:$PROJETO" --ref "origin/$BRANCH_BASE"
    docker compose exec orca orca-ide repo list
    ```
 
-**O que colocar em cada parte**
+**Deu certo quando** o projeto aparece na lista.
 
-| Parte | O que é | Certo | Errado |
-|---|---|---|---|
-| Caminho | O caminho completo da raiz do projeto, a pasta que tem o `.git` | `/home/voce/projetos/meu-projeto` | `meu-projeto`, `~/projetos/meu-projeto` ou `/home/voce/projetos/meu-projeto/src` |
-| Branch base | A branch que recebe os PRs, com `origin/` na frente | `origin/develop`, `origin/main` | `develop` |
-
-**Exemplo completo**, de um projeto na pasta `/home/maria/projetos/loja`, com a branch base `main`:
+**Prefere escrever o caminho?** Também funciona. Exemplo de um projeto em `/home/maria/projetos/loja`, com a branch base
+`main`:
 
 ```bash
-cd ~/projetos/orca-base
 docker compose exec orca orca-ide repo add --path /home/maria/projetos/loja
-docker compose exec orca orca-ide repo set-base-ref \
-  --repo path:/home/maria/projetos/loja \
-  --ref origin/main
+docker compose exec orca orca-ide repo set-base-ref --repo path:/home/maria/projetos/loja --ref origin/main
 ```
+
+| Parte | Certo | Errado |
+|---|---|---|
+| Caminho: a pasta que tem o `.git`, completa | `/home/maria/projetos/loja` | `loja`, `~/projetos/loja` ou `/home/maria/projetos/loja/src` |
+| Branch base: com `origin/` na frente | `origin/main` | `main` |
 
 | Se aparecer | O que fazer |
 |---|---|
 | `no configuration file provided` | Você não está na pasta da base. Rode `cd ~/projetos/orca-base` |
 | `Not a valid git repository` | O caminho está errado, não é a raiz do projeto ou o container não enxerga essa pasta |
-| `No project matches` | O caminho do item 3 está diferente do item 2 |
+| `No project matches` | O caminho do segundo comando está diferente do primeiro |
 
 ### 6. Conectar o Orca IDE
+
+O servidor está no container, e o aplicativo, na sua máquina. Este passo liga um ao outro. O comando mostra o endereço
+do servidor:
 
 ```bash
 docker compose logs orca | grep 'Pairing URL' | tail -1
@@ -331,9 +380,11 @@ docker compose logs orca | grep 'Pairing URL' | tail -1
 5. Em **Configurações → Git e revisão**, troque **Linux local** por **orca-base** no topo e
    deixe o prefixo de branch como **nenhum**.
 
-**Resultado:** o `orca-base` aparece com um ponto verde, e o projeto, na barra lateral.
+**Deu certo quando** o `orca-base` aparece com um ponto verde, e o projeto, na barra lateral.
 
 ### 7. Conferir
+
+Um teste rápido do caminho inteiro: aplicativo, servidor, projeto e agente.
 
 [Crie uma worktree](#criar-a-worktree) chamada `teste-orca` e envie no chat:
 
@@ -341,14 +392,16 @@ docker compose logs orca | grep 'Pairing URL' | tail -1
 Sem alterar nada: em qual pasta e branch você está, e você tem a skill feature disponível?
 ```
 
-**Resultado:** a pasta fica em `home/orca/workspaces/`, a branch é `teste-orca` e a skill está
-disponível. O aviso amarelo sobre *Full access* é a trava de permissões funcionando. Pode apagar a
-worktree.
+**Deu certo quando** a pasta fica em `home/orca/workspaces/`, a branch é `teste-orca` e a skill está
+disponível. O aviso amarelo sobre *Full access* é a trava de permissões funcionando. Se o projeto ainda não tem o
+`orca.yaml`, esta worktree nasce sem dependências, e isso é esperado. Pode apagá-la.
 
-**E agora?**
+**E agora?** A base está instalada. O próximo passo depende do que o `apply.sh` disse para o `orca.yaml`,
+no passo 2:
 
-- O `apply.sh` disse `mantido` para o `orca.yaml`: está pronto. Comece um card em [Usar](#usar).
-- Disse `criado`: [preencha os valores do projeto](#preencha-uma-vez-e-copie-o-resto) e faça antes os passos 2 e 7 a 10.
+- **`mantido`:** o projeto já estava preparado. Comece um card em [Usar](#usar).
+- **`criado`:** falta levar os dois arquivos ao projeto, por PR.
+  [Preencha os valores do projeto](#preencha-uma-vez-e-copie-o-resto) e faça os passos 2 e 7 a 10 daquele roteiro.
 
 ## Usar
 
@@ -1054,7 +1107,7 @@ echo "$PROJETO | $REPOSITORIO | $BRANCH_BASE"
 
 ### Passo 1: baixar o projeto
 
-Se ele já está na sua máquina, pule este comando:
+Se ele já está na sua máquina, pule este comando, vá para a branch base na pasta dele e rode `git pull`:
 
 ```bash
 git clone "https://github.com/$REPOSITORIO.git" "$PROJETO"
@@ -1145,7 +1198,7 @@ docker compose up -d --wait
 docker compose exec orca ls "$PROJETO"
 ```
 
-**Resultado:** aparecem os arquivos do projeto.
+**Deu certo quando** aparecem os arquivos do projeto.
 
 - **Deu erro:** falta a linha do passo 3, ou os espaços dela estão errados.
 - **Veio vazio:** o caminho está errado, e o Docker criou uma pasta vazia com aquele nome. Corrija o
@@ -1161,7 +1214,7 @@ docker compose exec orca orca-ide repo set-base-ref --repo "path:$PROJETO" --ref
 docker compose exec orca orca-ide repo list
 ```
 
-**Resultado:** a lista mostra todos os projetos, e o novo aparece na barra lateral do Orca IDE. Se der erro, veja
+**Deu certo quando** a lista mostra todos os projetos, e o novo aparece na barra lateral do Orca IDE. Se der erro, veja
 [Cadastrar o projeto](#5-cadastrar-o-projeto).
 
 ### Passo 6: conferir o token
@@ -1172,7 +1225,7 @@ O agente precisa que o seu token do GitHub acesse este repositório:
 docker compose exec orca gh pr list -R "$REPOSITORIO"
 ```
 
-**Resultado:** lista os PRs, ou não mostra nada se não houver. Se der `Could not resolve to a Repository`:
+**Deu certo quando** lista os PRs, ou não mostra nada porque não há nenhum. Se der `Could not resolve to a Repository`:
 
 | Seu token começa com | O que fazer |
 |---|---|
@@ -1312,7 +1365,7 @@ git -C "$PROJETO" pull
    versão da linguagem está em uso. Depois rode os testes e resuma o que falhou e por quê.
    ```
 
-**Resultado esperado:** a pasta fica em `home/orca/workspaces/`, a branch é `teste-orca`, as regras e a versão são as
+**Deu certo quando** a pasta fica em `home/orca/workspaces/`, a branch é `teste-orca`, as regras e a versão são as
 do projeto, e os testes rodam.
 
 | Se algo falhar | O que fazer |
@@ -1452,7 +1505,8 @@ sed -i 's/^ORCA_PORT=.*/ORCA_PORT=6769/' .env
 ```
 
 As duas últimas linhas dão a ela outro nome e outra porta, para não conflitar com a primeira. Depois siga
-[Instalar](#instalar), nesta pasta: o passo 1, para o token da outra conta, e do 3 em diante. No Orca IDE, dê ao servidor o nome `orca-cliente`.
+[Instalar](#instalar), nesta pasta: o passo 1, para o token da outra conta, e do 3 em diante. No Orca IDE,
+dê ao servidor o nome `orca-cliente`.
 
 ### Permissões
 
@@ -1524,7 +1578,7 @@ O exemplo cria o `meu-mcp`, com uma ferramenta que soma. Se o seu MCP já existe
    docker compose exec orca claude mcp list
    ```
 
-   **Resultado:** a lista mostra `meu-mcp` com `Connected`. Se mostrar `Not checked`, rode
+   **Deu certo quando** a lista mostra `meu-mcp` com `Connected`. Se mostrar `Not checked`, rode
    `docker compose exec orca claude`, confirme que confia na pasta, saia com `/exit` e repita.
 
 4. Abra um chat **novo** no Orca IDE e peça: `Use o meu-mcp para somar 2 e 3`.
