@@ -102,8 +102,8 @@ o antigo.
 nano .env
 ```
 
-Preencha `GH_TOKEN`, sem aspas, e confira `GIT_USER_NAME` e `GIT_USER_EMAIL`. O resto já vem
-pronto.
+Preencha `GH_TOKEN`, sem aspas, e confira `GIT_USER_NAME` e `GIT_USER_EMAIL`. Use os **seus** dados: é
+com eles que saem os commits e os PRs. O resto já vem pronto.
 
 ### 4. Subir e entrar no Claude
 
@@ -212,6 +212,36 @@ Para ajustar depois da revisão, peça no mesmo chat: o PR é atualizado.
 
 As worktrees ficam em `home/orca/workspaces/<projeto>/<nome>` e podem ser abertas no seu
 editor.
+
+### Os PRs de cada dev
+
+Cada dev tem a própria base, com o próprio `.env`. Nada disso vai para o Git:
+
+| O que define | Onde |
+|---|---|
+| Quem abre o PR | A conta dona do `GH_TOKEN`, no `.env` |
+| Quem assina os commits | `GIT_USER_NAME` e `GIT_USER_EMAIL`, no `.env`. Use um e-mail da sua conta do GitHub |
+| Suas preferências, como rascunho e revisor | `home/.claude/rules/pr.md` |
+| Branch base, título e descrição | `CLAUDE.md` do projeto, igual para todos |
+
+Confira em nome de quem o PR sai:
+
+```bash
+docker compose exec orca gh api user --jq .login
+```
+
+Exemplo de `home/.claude/rules/pr.md`, lido pelo Claude nas conversas novas:
+
+```markdown
+# Meus PRs
+
+- Abra como rascunho (`--draft`).
+- Peça revisão a `usuario-do-colega`.
+```
+
+**Nunca compartilhe uma base entre devs:** todos os PRs sairiam em nome do dono do token. Em um
+servidor do time, cada dev tem a sua pasta, com `.env`, `COMPOSE_PROJECT_NAME` e `ORCA_PORT` próprios,
+como em [Conta ou token separados](#conta-ou-token-separados).
 
 ### Ligar, desligar e atualizar
 
@@ -332,25 +362,25 @@ para a worktree os que ela precisar.
 
 Os arquivos de versão ficam na raiz do projeto. Se ele já tem um, não precisa criar.
 
-| Projeto | Declare a versão em | Acrescente ao `orca.yaml` |
+| Projeto | Declare a versão em | O `install-deps` instala |
 |---|---|---|
-| Node 24 | Não precisa | Nada |
-| Node de outra versão | `.nvmrc`: `18.20.8` | Nada |
-| Go | `.tool-versions`: `go 1.26.2` | Nada |
-| Java | `.tool-versions`: `java temurin-21` e, na outra linha, `maven 3.9` | Nada |
-| Python | `.tool-versions`: `python 3.12` | `python -m venv .venv && .venv/bin/pip install -r requirements.txt` |
-| Ruby | `.ruby-version`: `3.1.3` | `bundle install` |
+| Node 24 | Não precisa | Os pacotes |
+| Node de outra versão | `.nvmrc`: `18.20.8` | A versão e os pacotes |
+| Python | `.tool-versions`: `python 3.12` | A versão e o `requirements.txt`, em um `.venv` na mesma pasta |
+| Ruby | `.ruby-version`: `3.1.3` | A versão e o `Gemfile`. A primeira vez pode demorar |
+| Go | `.tool-versions`: `go 1.26.2` | A versão. Os pacotes vêm no primeiro `go build` |
+| Java | `.tool-versions`: `java temurin-21` e, na outra linha, `maven 3.9` | A versão. Os pacotes vêm no primeiro `mvn` |
 | Android | Não atendido: falta o SDK na imagem | |
 
-Para acrescentar um comando ao `orca.yaml`, coloque-o na linha abaixo de `install-deps`, com o mesmo
-alinhamento. Exemplo para Python:
+Se o projeto precisa de mais um passo, como gerar código, coloque-o no `orca.yaml`, na linha abaixo de
+`install-deps` e com o mesmo alinhamento:
 
 ```yaml
 scripts:
   setup: |
     command -v install-deps >/dev/null || { echo "Fora do orca-base: instale as dependências do seu jeito."; exit 0; }
     install-deps
-    python -m venv .venv && .venv/bin/pip install -r requirements.txt
+    npm run codegen
 setupAgentStartupPolicy: wait-for-setup
 ```
 
@@ -369,7 +399,7 @@ setupAgentStartupPolicy: wait-for-setup
 - **Angular antigo, com `node-sass`:** declare uma versão antiga no `.nvmrc`, como `12.22.12`.
 - **Dois arquivos de versão que discordam:** vale o `.tool-versions`.
 - **asdf e mise na máquina do dev** também leem o `.tool-versions` e vão pedir essa versão.
-- **Pacote do sistema**, como o `cmake`: inclua no `apt-get install` do `Dockerfile`.
+- **Pacote do sistema**, como o `ffmpeg`: inclua no `apt-get install` do `Dockerfile`.
 
 ## Mais de um projeto
 

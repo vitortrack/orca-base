@@ -65,7 +65,7 @@ check "mcp do dev não vai para o git" git -C "$ROOT" check-ignore -q --no-index
 check "opencode sem merge" jq -e '.permission.bash["gh pr merge *"] == "deny"' "$ROOT/agents/opencode/opencode.json"
 
 mkdir "$WORK/bin"
-for tool in mise npm yarn npx; do
+for tool in mise npm yarn npx bundle python3; do
   printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\n' "$tool" > "$WORK/bin/$tool"
   chmod +x "$WORK/bin/$tool"
 done
@@ -105,6 +105,9 @@ check "lock do npm desatualizado usa npm install" installs_with_stale_lock "mise
 check "lock do yarn desatualizado tenta de novo" installs_with_stale_lock "mise install,yarn --cwd,yarn --cwd" package.json yarn.lock
 check "baixa os submódulos" downloads_submodule
 check "ignora node_modules versionado" installs "mise install,npm ci" package.json package-lock.json node_modules/x/package.json node_modules/x/yarn.lock
+check "ruby usa bundle install" installs "mise install,bundle install" Gemfile
+check "python cria o venv" installs "mise install,python3 -m" api/requirements.txt
+check "ruby com node instala os dois" installs "mise install,bundle install,npm ci" Gemfile package.json package-lock.json
 check "projeto sem node não chama npm" installs "mise install" go.mod
 
 git init -q "$WORK/existing"

@@ -6,7 +6,7 @@ ARG ORCA_SHA256=fe3427e08578d9472ab55fa0d417f0fcff70b60899839a76ef266446bfae3529
 RUN curl -fsSL -o /usr/share/keyrings/githubcli.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \
   && echo "deb [arch=amd64 signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
   && apt-get update \
-  && apt-get install -y --no-install-recommends gh jq ripgrep \
+  && apt-get install -y --no-install-recommends cmake gh jq python3-venv ripgrep \
   && git config --system credential.https://github.com.helper '!gh auth git-credential' \
   && git config --system url.https://github.com/.insteadOf git@github.com: \
   && rm -rf /var/lib/apt/lists/* \
