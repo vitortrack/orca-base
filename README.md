@@ -139,8 +139,8 @@ o antigo.
 
 ### 2. Baixar
 
-Baixe o projeto em que vai trabalhar. Se ele já está na sua máquina, pule este bloco e use a pasta dele
-nos próximos:
+Baixe o projeto em que vai trabalhar. Se ele já está na sua máquina, pule este bloco, atualize a branch base
+com `git pull` e use a pasta dele nos próximos:
 
 ```bash
 git clone https://github.com/sua-organizacao/meu-projeto.git ~/projetos/meu-projeto
@@ -304,6 +304,11 @@ Sem alterar nada: em qual pasta e branch você está, e você tem a skill featur
 disponível. O aviso amarelo sobre *Full access* é a trava de permissões funcionando. Pode apagar a
 worktree.
 
+**E agora?**
+
+- O `apply.sh` disse `mantido` para o `orca.yaml`: está pronto. Comece um card em [Usar](#usar).
+- Disse `criado`: faça antes os passos 2, 7, 8 e 9 de [Adicionar um projeto](#adicionar-um-projeto).
+
 ## Usar
 
 ### Criar a worktree
@@ -375,11 +380,32 @@ o que mudou e como testar.
 - Card-1181: corrigir a data no relatório de vendas
 ```
 
-**Antes de aceitar**, veja os arquivos alterados no painel da direita e teste. Para ajustar, peça no
-mesmo chat, mesmo com o PR já aberto: ele é atualizado.
+**Antes de aceitar**, veja os arquivos alterados no painel da direita e [teste](#rodar-o-projeto-e-testar).
+Para ajustar, peça no mesmo chat, mesmo com o PR já aberto: ele é atualizado.
 
 As worktrees ficam em `home/orca/workspaces/<projeto>/<nome>` e podem ser abertas no seu
 editor.
+
+### Rodar o projeto e testar
+
+Rode o projeto **no terminal da sua máquina**, na pasta da worktree. O terminal do Orca fica dentro do
+container, e o navegador não enxerga o que sobe lá.
+
+```bash
+cd ~/projetos/orca-base/home/orca/workspaces/meu-projeto/Card-1180
+npm run dev
+```
+
+Use o comando do seu projeto e abra o endereço que ele mostrar, como `http://localhost:5173`. Para parar,
+aperte `Ctrl+C`.
+
+- A sua máquina precisa ter o que o projeto usa, como o Node, na mesma versão.
+- As dependências já estão na worktree. Não precisa instalar de novo.
+- **`port already in use`:** o projeto já está rodando em outra pasta. Pare-o antes.
+- **O projeto sobe com Docker Compose?** Pare antes o da pasta principal. Rodando de outra pasta, o Docker pode
+  criar outro banco, vazio. Veja no README do projeto como usar o que você já tem.
+
+Testes automáticos você pode pedir ao agente: eles rodam no container.
 
 ### Os PRs de cada dev
 
@@ -880,7 +906,7 @@ Rode os comandos na pasta `orca-base`, a não ser quando o passo disser outra.
 
 ### Passo 1: baixar o projeto
 
-Se ele já está na sua máquina, pule o `git clone`:
+Se ele já está na sua máquina, pule o `git clone` e atualize a branch base com `git pull`:
 
 ```bash
 git clone https://github.com/sua-organizacao/outro.git ~/projetos/outro
@@ -1068,6 +1094,14 @@ Escolha um caminho:
 
 **Só depois do merge** as worktrees novas passam a instalar as dependências. Os outros devs não
 repetem este passo.
+
+**Depois do merge, cada dev atualiza a sua pasta principal**, na branch base. O Orca lê dela a lista do que
+copiar: sem isso, as worktrees nascem sem o `.env`:
+
+```bash
+cd ~/projetos/outro
+git pull
+```
 
 **Só para você**
 
@@ -1390,7 +1424,7 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 | Worktree sem dependências | O `orca.yaml` não está na branch base, ou a configuração estava desligada. Rode `install-deps` nela |
 | `install-deps: command not found` | A worktree está em **Linux local**, ou a imagem é antiga: `docker compose up -d --build --wait` |
 | A worktree foi criada, mas o agente não começou | O script do [`orca.yaml`](#orcayaml) falhou. Leia o erro no terminal dela, corrija, rode `install-deps` e abra o agente |
-| O `.env` não veio para a worktree | Ele não existe na sua pasta principal, não está no `.gitignore` ou falta no [`.worktreeinclude`](#worktreeinclude) |
+| O `.env` não veio para a worktree | A sua pasta principal está desatualizada: rode `git pull` nela, na branch base. Se continuar, o `.env` não existe lá, não está no `.gitignore` ou falta no [`.worktreeinclude`](#worktreeinclude) |
 | Aviso de que a instalação pelo lock falhou | As dependências foram instaladas. Rode `npm install` e leve o lock por PR |
 | O build falha com `ECONNREFUSED 127.0.0.1` | Rode `NODE_OPTIONS=--dns-result-order=ipv4first npm run build` |
 | O build reclama de variável ausente | Falta o `.env` do projeto na sua pasta principal. Crie-o e abra uma worktree nova |
