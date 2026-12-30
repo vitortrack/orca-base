@@ -38,7 +38,7 @@ download() {
     return
   fi
   mkdir -p "$APP_DIR"
-  curl -fL --progress-bar -o "$APP.part" "$URL"
+  curl -fL -C - --retry 5 --progress-bar -o "$APP.part" "$URL"
   echo "$SHA256  $APP.part" | sha256sum --check --quiet || fail "Download corrompido. Apague $APP.part e rode de novo."
   chmod +x "$APP.part"
   mv "$APP.part" "$APP"

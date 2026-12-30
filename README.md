@@ -98,29 +98,16 @@ docker ps
 - **`permission denied` no `docker ps`:** siga
   [estes passos](https://docs.docker.com/engine/install/linux-postinstall/) para usar o Docker sem `sudo`.
 
-Você também precisa do projeto já baixado (clonado) na sua máquina e de acesso de escrita a ele no
-GitHub.
+Você também precisa de acesso de escrita ao projeto no GitHub.
 
-### 1. Baixar
+**Nunca usou o Git nesta máquina?** Diga quem você é, uma vez só. Sem isso, o `git commit` dá erro:
 
 ```bash
-git clone https://github.com/vitortrack/orca-base.git ~/projetos/orca-base
-cd ~/projetos/orca-base
-./install.sh
-./apply.sh ~/projetos/meu-projeto
+git config --global user.name "Maria Silva"
+git config --global user.email "maria@exemplo.com"
 ```
 
-O `install.sh` instala o aplicativo Orca IDE, sem `sudo`. O `apply.sh` cria o `.env` desta base e
-prepara o projeto. Troque `~/projetos/meu-projeto` pela pasta do seu.
-
-**Resultado:** o `apply.sh` diz `criado` ou `mantido` para o `orca.yaml` e o `.worktreeinclude`. Se
-**criou**, o projeto ainda não estava preparado: termine a instalação e siga
-[Adicionar um projeto](#adicionar-um-projeto) a partir do passo 2. Se **manteve**, alguém do
-time já fez isso.
-
-Rode os próximos comandos sempre na pasta `orca-base`.
-
-### 2. Criar o token do GitHub
+### 1. Criar o token do GitHub
 
 O agente usa o token para enviar a branch e abrir o PR. Cada dev cria o seu, e os PRs saem no
 nome dele. Escolha um dos tipos:
@@ -150,6 +137,48 @@ nome dele. Escolha um dos tipos:
 Como os agentes conseguem ler o token, troque o clássico pelo limitado assim que puder e apague
 o antigo.
 
+### 2. Baixar
+
+Baixe o projeto em que vai trabalhar. Se ele já está na sua máquina, pule este bloco e use a pasta dele
+nos próximos:
+
+```bash
+git clone https://github.com/sua-organizacao/meu-projeto.git ~/projetos/meu-projeto
+```
+
+Se o projeto é privado, o Git pergunta duas coisas:
+
+- **Username:** o seu usuário do GitHub.
+- **Password:** cole o **token** do passo 1, e não a senha da conta. Nada aparece enquanto você cola; é
+  normal. Aperte `Enter`.
+
+Para o Git lembrar por 8 horas e não perguntar toda vez, rode antes, se quiser:
+`git config --global credential.helper 'cache --timeout=28800'`.
+
+Se o projeto usa um `.env`, [crie-o agora](#passo-1-baixar-o-projeto).
+
+Agora baixe a base, instale o aplicativo e prepare o projeto:
+
+```bash
+git clone https://github.com/vitortrack/orca-base.git ~/projetos/orca-base
+cd ~/projetos/orca-base
+./install.sh
+./apply.sh ~/projetos/meu-projeto
+```
+
+O aplicativo tem cerca de 360 MB, e uma barra mostra o andamento. Se a internet cair, rode o
+`./install.sh` de novo: ele continua de onde parou.
+
+O `install.sh` instala o aplicativo Orca IDE, sem `sudo`. O `apply.sh` cria o `.env` desta base e
+prepara o projeto. Troque `~/projetos/meu-projeto` pela pasta do seu.
+
+**Resultado:** o `apply.sh` diz `criado` ou `mantido` para o `orca.yaml` e o `.worktreeinclude`. Se
+**criou**, o projeto ainda não estava preparado: termine a instalação e siga
+[Adicionar um projeto](#adicionar-um-projeto) a partir do passo 2. Se **manteve**, alguém do
+time já fez isso.
+
+Rode os próximos comandos sempre na pasta `orca-base`.
+
 ### 3. Preencher o `.env`
 
 ```bash
@@ -170,10 +199,11 @@ preencheu. A lista completa está em [Variáveis do `.env`](#variáveis-do-env).
 
 ### 4. Subir e entrar no Claude
 
-Suba o container. A primeira vez demora alguns minutos:
+Suba o container. A primeira vez demora alguns minutos. O comando só termina quando o servidor está
+pronto, com a palavra `Healthy`:
 
 ```bash
-docker compose up -d --build
+docker compose up -d --build --wait
 ```
 
 Confira o token. Deve listar os PRs do projeto, ou não mostrar nada se não houver:
@@ -190,18 +220,64 @@ docker compose exec orca claude
 
 ### 5. Cadastrar o projeto
 
+**Fique na pasta da base**, e não na do projeto. O projeto é informado pelo caminho, dentro do comando.
+
+1. Vá para a pasta da base e veja o caminho do seu projeto:
+
+   ```bash
+   cd ~/projetos/orca-base
+   grep PROJECT_DIR .env
+   ```
+
+   Aparece algo como `PROJECT_DIR=/home/voce/projetos/meu-projeto`. O caminho é o que vem depois do `=`.
+
+2. Cadastre o projeto com esse caminho:
+
+   ```bash
+   docker compose exec orca orca-ide repo add --path /home/voce/projetos/meu-projeto
+   ```
+
+3. Diga qual é a branch base. O caminho é o mesmo, agora depois de `path:` e sem espaço:
+
+   ```bash
+   docker compose exec orca orca-ide repo set-base-ref \
+     --repo path:/home/voce/projetos/meu-projeto \
+     --ref origin/develop
+   ```
+
+4. Confira. O projeto deve aparecer na lista:
+
+   ```bash
+   docker compose exec orca orca-ide repo list
+   ```
+
+**O que colocar em cada parte**
+
+| Parte | O que é | Certo | Errado |
+|---|---|---|---|
+| Caminho | O caminho completo da raiz do projeto, a pasta que tem o `.git` | `/home/voce/projetos/meu-projeto` | `meu-projeto`, `~/projetos/meu-projeto` ou `/home/voce/projetos/meu-projeto/src` |
+| Branch base | A branch que recebe os PRs, com `origin/` na frente | `origin/develop`, `origin/main` | `develop` |
+
+**Exemplo completo**, de um projeto na pasta `/home/maria/projetos/loja`, com a branch base `main`:
+
 ```bash
-docker compose exec orca sh -c 'orca-ide repo add --path "$PWD"'
-docker compose exec orca sh -c 'orca-ide repo set-base-ref --repo path:"$PWD" --ref origin/develop'
+cd ~/projetos/orca-base
+docker compose exec orca orca-ide repo add --path /home/maria/projetos/loja
+docker compose exec orca orca-ide repo set-base-ref \
+  --repo path:/home/maria/projetos/loja \
+  --ref origin/main
 ```
 
-Troque `origin/develop` pela branch base do projeto. O `$PWD` não muda: é a pasta do projeto dentro
-do container.
+| Se aparecer | O que fazer |
+|---|---|
+| `no configuration file provided` | Você não está na pasta da base. Rode `cd ~/projetos/orca-base` |
+| `Not a valid git repository` | O caminho está errado, não é a raiz do projeto ou o container não enxerga essa pasta |
+| `No project matches` | O caminho do item 3 está diferente do item 2 |
 
 ### 6. Conectar o Orca IDE
 
 ```bash
-docker compose logs orca | grep 'Pairing URL'
+docker compose logs orca | grep 'Pairing URL' | tail -1
 ```
 
 1. Copie o endereço inteiro, a partir de `orca://`. Ele se parece com `orca://pair?code=...` e dá acesso ao
@@ -346,10 +422,10 @@ como em [Conta ou token separados](#conta-ou-token-separados).
 
 | Para | Rode na pasta da base |
 |---|---|
-| Ligar | `docker compose up -d` |
+| Ligar | `docker compose up -d --wait` |
 | Desligar | `docker compose stop` |
 | Ver se está ligado | `docker compose ps` |
-| Atualizar a base | `git pull` e depois `docker compose up -d --build --force-recreate` |
+| Atualizar a base | `git pull` e depois `docker compose up -d --build --force-recreate --wait` |
 
 Desligar ou atualizar interrompe os agentes que estiverem trabalhando. Logins e worktrees ficam
 salvos.
@@ -489,9 +565,9 @@ GH_TOKEN=github_pat_cole_o_seu_aqui
 
 | Mudou | Rode |
 |---|---|
-| `AGENTS`, `NODE_VERSION`, `Dockerfile` ou `agents/` | `docker compose up -d --build` |
-| O resto do `.env`, como o `GH_TOKEN`, ou o `docker-compose.override.yml` | `docker compose up -d` |
-| `CLAUDE.md` ou `skills/` desta base | `docker compose up -d --force-recreate` |
+| `AGENTS`, `NODE_VERSION`, `Dockerfile` ou `agents/` | `docker compose up -d --build --wait` |
+| O resto do `.env`, como o `GH_TOKEN`, ou o `docker-compose.override.yml` | `docker compose up -d --wait` |
+| `CLAUDE.md` ou `skills/` desta base | `docker compose up -d --force-recreate --wait` |
 | `home/.claude/settings.json` ou cadastro de MCP | Nada: vale para as conversas novas |
 
 Os três primeiros recriam o container e interrompem os agentes que estiverem trabalhando.
@@ -502,7 +578,7 @@ Os três primeiros recriam o container e interrompem os agentes que estiverem tr
 git clone https://github.com/vitortrack/skills.git ~/projetos/skills
 ```
 
-Coloque `SKILLS_DIR=/home/voce/projetos/skills` no `.env` e rode `docker compose up -d`. Cada
+Coloque `SKILLS_DIR=/home/voce/projetos/skills` no `.env` e rode `docker compose up -d --wait`. Cada
 pasta com um `SKILL.md` vira uma skill. Para aparecer uma nova, rode `docker compose restart`.
 
 Para criar a sua, faça na pasta do `SKILLS_DIR` uma pasta com o nome dela e, dentro, o `SKILL.md`.
@@ -557,6 +633,7 @@ Mude na sua cópia para testar e leve por PR, para o time todo receber.
 | [9](#passo-9-testar) | Criar uma worktree de teste | Cada dev |
 
 O projeto do `PROJECT_DIR`, configurado na [instalação](#instalar), já passou pelos passos 1 e 3 a 6.
+Confira só se o `.env` dele existe.
 Para ele, faça o 2, o 7, o 8 e o 9.
 
 O exemplo acrescenta este projeto:
@@ -576,6 +653,8 @@ Se ele já está na sua máquina, pule o `git clone`:
 ```bash
 git clone https://github.com/sua-organizacao/outro.git ~/projetos/outro
 ```
+
+Se pedir usuário e senha, a senha é o token, como em [Baixar](#2-baixar).
 
 Se você já usa chave SSH, clone como está acostumado.
 
@@ -657,7 +736,7 @@ services:
 trabalhando. Login, worktrees e projetos já cadastrados continuam salvos.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 docker compose exec orca ls /home/voce/projetos/outro
 ```
 
@@ -669,13 +748,19 @@ docker compose exec orca ls /home/voce/projetos/outro
 
 ### Passo 5: cadastrar no Orca
 
-O primeiro comando inclui o projeto, e o segundo define a branch base dele:
+**Continue na pasta da base.** O primeiro comando inclui o projeto pelo caminho, o segundo define a branch
+base dele e o terceiro mostra a lista:
 
 ```bash
 docker compose exec orca orca-ide repo add --path /home/voce/projetos/outro
-docker compose exec orca orca-ide repo set-base-ref --repo path:/home/voce/projetos/outro --ref origin/main
+docker compose exec orca orca-ide repo set-base-ref \
+  --repo path:/home/voce/projetos/outro \
+  --ref origin/main
 docker compose exec orca orca-ide repo list
 ```
+
+Use o mesmo caminho do passo 3. O que colocar em cada parte e os erros mais comuns estão em
+[Cadastrar o projeto](#5-cadastrar-o-projeto).
 
 **Resultado:** a lista mostra todos os projetos, e o novo aparece na barra lateral do Orca IDE:
 
@@ -742,9 +827,11 @@ Escolha um caminho:
    git add orca.yaml .worktreeinclude CLAUDE.md
    git commit -m "Prepara o projeto para o Orca"
    git push -u origin HEAD
+   git switch main
    ```
 
-   Inclua no `git add` o arquivo de versão, se criou um. Depois abra o repositório no GitHub, clique em
+   Inclua no `git add` o arquivo de versão, se criou um. O último comando volta para a branch base: troque
+   `main` se a do projeto tiver outro nome. Depois abra o repositório no GitHub, clique em
    **Compare & pull request**, escolha a branch base e crie o PR.
 
 **Só depois do merge** as worktrees novas passam a instalar as dependências. Os outros devs não
@@ -889,7 +976,7 @@ setupAgentStartupPolicy: wait-for-setup
    docker compose exec orca orca-ide repo hide --repo path:/home/voce/projetos/outro
    ```
 
-3. Apague a linha dele no `docker-compose.override.yml` e rode `docker compose up -d`.
+3. Apague a linha dele no `docker-compose.override.yml` e rode `docker compose up -d --wait`.
 
 A pasta do projeto na sua máquina não é apagada.
 
@@ -906,7 +993,7 @@ Todos recebem as mesmas regras e skills. Os [MCPs](#mcps) são cadastrados em ca
 ### Ligar mais um
 
 1. No `.env`, separe os nomes por espaço, sem aspas: `AGENTS=claude codex`.
-2. Rode `docker compose up -d --build`.
+2. Rode `docker compose up -d --build --wait`.
 3. Faça o login pelo comando da tabela.
 4. Confira com `docker compose exec orca orca-ide agent installed`.
 5. Escolha em **Agente** ao criar a worktree.
@@ -932,7 +1019,8 @@ nano .env
 ```
 
 No `.env` dela, acrescente a linha `COMPOSE_PROJECT_NAME=orca-cliente` e troque a porta para
-`ORCA_PORT=6769`. Depois siga [Instalar](#instalar) a partir do passo 2, nesta pasta, e dê o nome
+`ORCA_PORT=6769`. Depois siga [Instalar](#instalar), nesta pasta: o passo 1, para o token
+da outra conta, e do 3 em diante. Dê o nome
 `orca-cliente` ao servidor no Orca IDE.
 
 ### Permissões
@@ -966,7 +1054,7 @@ e vale para todos os projetos.
 ### Criar um MCP
 
 Cada MCP é uma pasta dentro de `mcp/`, nesta base. Se você já tem uma pasta com os seus, aponte
-`MCP_DIR` para ela no `.env` e rode `docker compose up -d`. No container, ela sempre aparece como
+`MCP_DIR` para ela no `.env` e rode `docker compose up -d --wait`. No container, ela sempre aparece como
 `/opt/mcp`, só para leitura.
 
 O exemplo cria o `meu-mcp`, com uma ferramenta que soma. Se o seu MCP já existe, vá ao item 3.
@@ -1004,7 +1092,8 @@ O exemplo cria o `meu-mcp`, com uma ferramenta que soma. Se o seu MCP já existe
    docker compose exec orca claude mcp list
    ```
 
-   **Resultado:** a lista mostra `meu-mcp` com `Connected`.
+   **Resultado:** a lista mostra `meu-mcp` com `Connected`. Se mostrar `Not checked`, rode
+   `docker compose exec orca claude`, confirme que confia na pasta, saia com `/exit` e repita.
 
 4. Abra um chat **novo** no Orca IDE e peça: `Use o meu-mcp para somar 2 e 3`.
 
@@ -1028,7 +1117,7 @@ services:
 ```
 
 Se o arquivo já tem `volumes`, deixe-o como está, no mesmo alinhamento das três linhas. Depois rode
-`docker compose up -d`.
+`docker compose up -d --wait`.
 
 Antes de liberar, saiba que:
 
@@ -1057,23 +1146,26 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 | O que aparece | O que fazer |
 |---|---|
 | `no configuration file provided` | Você está fora da pasta da base. Rode `cd ~/projetos/orca-base` |
-| `service "orca" is not running` | O container está desligado. Rode `docker compose up -d` |
-| `rode ./apply.sh /caminho/do/projeto` | Falta o `.env`. Volte ao passo [Baixar](#1-baixar) |
+| `Could not read Orca runtime metadata` ou `Orca isn't running` | O servidor ainda está ligando. Rode `docker compose up -d --wait` e repita |
+| `could not read Username` ou `Authentication failed` no `git clone` | O Git precisa do seu usuário e do token no lugar da senha. Veja [Baixar](#2-baixar) |
+| `Author identity unknown` no `git commit` | Diga quem você é, como em [Instalar](#instalar) |
+| `service "orca" is not running` | O container está desligado. Rode `docker compose up -d --wait` |
+| `rode ./apply.sh /caminho/do/projeto` | Falta o `.env`. Volte ao passo [Baixar](#2-baixar) |
 | `Could not resolve to a Repository` | O token não enxerga o repositório. No limitado, confira o dono, o repositório escolhido e a aprovação. No clássico, confira o nome e se a sua conta tem acesso |
 | O push ou o PR é negado | No limitado, *Contents* e *Pull requests* precisam de *Read and write*. No clássico, o escopo `repo` |
 | A organização não aparece em *Resource owner* | Você não é membro, ou ela bloqueia esse tipo de token. Fale com um administrador |
 | "Não foi possível pesquisar em GitHub" ao criar worktree | Não impede nada. Use o texto como nome |
 | Worktree sem dependências | O `orca.yaml` não está na branch base, ou a configuração estava desligada. Rode `install-deps` nela |
-| `install-deps: command not found` | A worktree está em **Linux local**, ou a imagem é antiga: `docker compose up -d --build` |
+| `install-deps: command not found` | A worktree está em **Linux local**, ou a imagem é antiga: `docker compose up -d --build --wait` |
 | Aviso de que a instalação pelo lock falhou | As dependências foram instaladas. Rode `npm install` e leve o lock por PR |
 | O build falha com `ECONNREFUSED 127.0.0.1` | Rode `NODE_OPTIONS=--dns-result-order=ipv4first npm run build` |
 | O build reclama de variável ausente | Falta o `.env` do projeto na sua pasta principal. Crie-o e abra uma worktree nova |
 | `port is already allocated` | Troque `ORCA_PORT` no `.env`, suba e conecte com o endereço novo |
-| O `.env` não faz efeito | Rode `docker compose up -d` depois de salvar. Se continuar, há uma variável de mesmo nome no seu terminal, que vence: rode `unset NOME_DA_VARIAVEL` |
+| O `.env` não faz efeito | Rode `docker compose up -d --wait` depois de salvar. Se continuar, há uma variável de mesmo nome no seu terminal, que vence: rode `unset NOME_DA_VARIAVEL` |
 | O Orca IDE não abre e fala em FUSE | `APPIMAGE_EXTRACT_AND_RUN=1 ~/.local/opt/orca-ide/orca-linux.AppImage` |
 | O MCP não aparece no chat | Abra um chat novo e confira com `docker compose exec orca claude mcp list` |
 | O MCP dá erro de conexão com `127.0.0.1` | [Libere a rede da máquina](#mcp-que-acessa-um-serviço-da-sua-máquina) |
-| O servidor aparece desconectado | `docker compose up -d` e veja `docker compose logs orca` |
+| O servidor aparece desconectado | `docker compose up -d --wait` e veja `docker compose logs orca` |
 
 ## Cuidados
 
