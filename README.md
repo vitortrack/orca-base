@@ -19,33 +19,87 @@ Orca IDE (sua máquina)
 
 O agente padrão é o Claude Code. Codex e OpenCode são opcionais.
 
-1. [Instalar](#instalar), uma vez por dev
-2. [Usar](#usar), a cada card
-3. [Arquivos configuráveis](#arquivos-configuráveis)
-4. [Adicionar um projeto](#adicionar-um-projeto), a cada projeto novo
-5. [Agentes](#agentes)
-6. [MCPs](#mcps)
-7. [O que muda na sua máquina](#o-que-muda-na-sua-máquina)
-8. [Problemas comuns](#problemas-comuns)
-9. [Cuidados](#cuidados)
+1. [Antes de começar](#antes-de-começar)
+2. [Instalar](#instalar), uma vez por dev
+3. [Usar](#usar), a cada card
+4. [Arquivos configuráveis](#arquivos-configuráveis)
+5. [Adicionar um projeto](#adicionar-um-projeto), a cada projeto novo
+6. [Agentes](#agentes)
+7. [MCPs](#mcps)
+8. [O que muda na sua máquina](#o-que-muda-na-sua-máquina)
+9. [Problemas comuns](#problemas-comuns)
+10. [Cuidados](#cuidados)
 
-Nos exemplos, troque `sua-organizacao`, `meu-projeto`, `develop` e `/home/voce` pelos seus.
+**Por onde começar**
 
-**Palavras usadas aqui**
+| Você é | Leia |
+|---|---|
+| Dev que vai usar pela primeira vez | [Antes de começar](#antes-de-começar), [Instalar](#instalar) e [Usar](#usar), nesta ordem |
+| Alguém com a base já instalada, mesmo sem programar | Só [Usar](#usar) |
+| Dev que vai incluir mais um projeto | [Adicionar um projeto](#adicionar-um-projeto) |
 
-- **Base:** esta pasta, a `orca-base`.
-- **Worktree:** uma cópia de trabalho do projeto, em outra pasta e com a própria branch. Cada card
-  tem a sua, e uma não interfere na outra.
-- **Branch base:** a branch de onde saem as novas e que recebe os PRs, como a `develop`.
+## Antes de começar
+
+### Palavras usadas aqui
+
+| Palavra | O que é |
+|---|---|
+| **Terminal** | A janela em que você digita comandos. No Ubuntu, abre com `Ctrl+Alt+T` |
+| **Repositório** | O projeto guardado no GitHub, com todo o histórico |
+| **Branch** | Uma versão paralela do projeto, para mexer sem afetar as outras pessoas |
+| **Branch base** | A branch de onde saem as novas e que recebe as mudanças prontas, como a `develop` |
+| **Commit** | Um conjunto de mudanças salvo no histórico |
+| **PR** (*pull request*) | O pedido para levar as suas mudanças à branch base. Alguém revisa antes |
+| **Merge** | Aceitar o PR: as mudanças entram na branch base |
+| **Worktree** | Uma cópia de trabalho do projeto, em outra pasta e com a própria branch. Cada card tem a sua |
+| **Agente** | A IA que lê o projeto, altera os arquivos e roda comandos, como o Claude Code |
+| **Container** | Um ambiente isolado, criado pelo Docker, em que os agentes rodam |
+| **Dependências** | Os pacotes prontos que o projeto usa e que precisam ser baixados |
+| **Token** | Uma senha criada só para um programa usar o GitHub em seu nome |
+| **Skill** | Um passo a passo que o agente segue quando você chama, como `/feature` |
+| **Base** | Esta pasta, a `orca-base` |
+
+### Como seguir os comandos
+
+- **Copie um bloco por vez**, cole no terminal com `Ctrl+Shift+V` e aperte `Enter`. Espere terminar
+  antes do próximo.
+- **Rode na pasta certa.** Quase tudo é na pasta da base. Se fechou o terminal, volte com
+  `cd ~/projetos/orca-base`.
+- **`~` é a sua pasta pessoal.** Dentro de arquivos, escreva o caminho completo, como
+  `/home/voce/projetos`. Para ver o seu, rode `echo $HOME`.
+- **Para editar um arquivo**, os exemplos usam `nano nome-do-arquivo`. Para salvar, aperte `Ctrl+O` e
+  `Enter`; para sair, `Ctrl+X`. Pode usar outro editor, como o VS Code.
+- **Deu erro?** Copie a mensagem e procure em [Problemas comuns](#problemas-comuns).
+
+Troque estes valores dos exemplos pelos seus:
+
+| Nos exemplos | Troque por |
+|---|---|
+| `/home/voce` | A sua pasta pessoal |
+| `sua-organizacao` | O nome da empresa no GitHub |
+| `meu-projeto` | A pasta do seu projeto |
+| `develop` | A branch base do seu projeto |
 
 ## Instalar
 
-Uma vez por dev. Você precisa de:
+Uma vez por dev, em um computador com Linux de 64 bits (x86_64). Confira se tem o necessário:
 
-- Linux x86_64;
-- Docker com Compose 2.24 ou mais novo, funcionando sem `sudo` (teste com `docker ps`);
-- Git, `curl` e `jq`;
-- o projeto já clonado na sua máquina.
+```bash
+git --version
+curl --version
+jq --version
+docker compose version
+docker ps
+```
+
+- **`command not found` em `git`, `curl` ou `jq`:** no Ubuntu, rode `sudo apt install git curl jq`.
+- **Erro no `docker`:** siga a [instalação oficial](https://docs.docker.com/engine/install/). A versão do
+  Compose precisa ser 2.24 ou mais nova.
+- **`permission denied` no `docker ps`:** siga
+  [estes passos](https://docs.docker.com/engine/install/linux-postinstall/) para usar o Docker sem `sudo`.
+
+Você também precisa do projeto já baixado (clonado) na sua máquina e de acesso de escrita a ele no
+GitHub.
 
 ### 1. Baixar
 
@@ -57,7 +111,7 @@ cd ~/projetos/orca-base
 ```
 
 O `install.sh` instala o aplicativo Orca IDE, sem `sudo`. O `apply.sh` cria o `.env` desta base e
-prepara o projeto.
+prepara o projeto. Troque `~/projetos/meu-projeto` pela pasta do seu.
 
 **Resultado:** o `apply.sh` diz `criado` ou `mantido` para o `orca.yaml` e o `.worktreeinclude`. Se
 **criou**, o projeto ainda não estava preparado: termine a instalação e siga
@@ -102,8 +156,17 @@ o antigo.
 nano .env
 ```
 
-Preencha `GH_TOKEN`, sem aspas, e confira `GIT_USER_NAME` e `GIT_USER_EMAIL`. Use os **seus** dados: é
-com eles que saem os commits e os PRs. O resto já vem pronto.
+O `.env` guarda as suas configurações, uma por linha, no formato `NOME=valor`. Não use aspas nem espaço
+em volta do `=`. Você só mexe nestas três linhas:
+
+```bash
+GIT_USER_NAME=Maria Silva
+GIT_USER_EMAIL=maria@exemplo.com
+GH_TOKEN=github_pat_cole_o_seu_aqui
+```
+
+Use os **seus** dados: é com eles que saem os commits e os PRs. As outras linhas o `apply.sh` já
+preencheu. A lista completa está em [Variáveis do `.env`](#variáveis-do-env).
 
 ### 4. Subir e entrar no Claude
 
@@ -141,8 +204,10 @@ do container.
 docker compose logs orca | grep 'Pairing URL'
 ```
 
-1. Copie o endereço a partir de `orca://`. Ele dá acesso ao servidor: não compartilhe.
-2. No **Orca IDE**, vá em **Configurações → Hosts remotos → Adicionar servidor** e cole.
+1. Copie o endereço inteiro, a partir de `orca://`. Ele se parece com `orca://pair?code=...` e dá acesso ao
+   servidor: não compartilhe.
+2. Abra o **Orca IDE** pelo menu de aplicativos, vá em **Configurações → Hosts remotos → Adicionar servidor**
+   e cole.
 3. Marque **Acesso este endereço por um túnel SSH**. Não precisa criar túnel: o servidor está na
    sua máquina.
 4. Dê o nome `orca-base` e adicione.
@@ -208,7 +273,34 @@ worktree, conversar com o agente ou reiniciar o container.
 | Decidir a hora do PR | Converse normalmente e, no fim: `Abre o PR para a develop`, com título e detalhes |
 | Vários cards de uma vez | `/master <lista>`: um agente e um PR por card |
 
-Para ajustar depois da revisão, peça no mesmo chat: o PR é atualizado.
+Escreva como explicaria a um colega: o que está errado ou falta, o que deve acontecer e o que não
+pode mudar. Exemplos:
+
+```
+/feature Na tela de clientes, adicionar o filtro "Inativos".
+Critérios de aceite:
+- "Inativos" mostra só clientes desativados.
+- Os outros filtros continuam iguais.
+```
+
+```
+Sem alterar nada: por que o total do relatório de vendas não bate com o da tela? Explique em
+linguagem simples.
+```
+
+```
+Abre o PR para a develop com o título "#Card-1180 - Filtro de clientes inativos". Na descrição, diga
+o que mudou e como testar.
+```
+
+```
+/master
+- Card-1180: filtro de clientes inativos
+- Card-1181: corrigir a data no relatório de vendas
+```
+
+**Antes de aceitar**, veja os arquivos alterados no painel da direita e teste. Para ajustar, peça no
+mesmo chat, mesmo com o PR já aberto: ele é atualizado.
 
 As worktrees ficam em `home/orca/workspaces/<projeto>/<nome>` e podem ser abertas no seu
 editor.
@@ -230,7 +322,14 @@ Confira em nome de quem o PR sai:
 docker compose exec orca gh api user --jq .login
 ```
 
-Exemplo de `home/.claude/rules/pr.md`, lido pelo Claude nas conversas novas:
+Para definir as suas preferências, crie o arquivo:
+
+```bash
+mkdir -p home/.claude/rules
+nano home/.claude/rules/pr.md
+```
+
+Exemplo de conteúdo. O Claude lê nas conversas novas:
 
 ```markdown
 # Meus PRs
@@ -245,13 +344,14 @@ como em [Conta ou token separados](#conta-ou-token-separados).
 
 ### Ligar, desligar e atualizar
 
-```bash
-docker compose up -d
-docker compose stop
-git pull && docker compose up -d --build --force-recreate
-```
+| Para | Rode na pasta da base |
+|---|---|
+| Ligar | `docker compose up -d` |
+| Desligar | `docker compose stop` |
+| Ver se está ligado | `docker compose ps` |
+| Atualizar a base | `git pull` e depois `docker compose up -d --build --force-recreate` |
 
-Recriar o container interrompe os agentes que estiverem trabalhando. Logins e worktrees ficam
+Desligar ou atualizar interrompe os agentes que estiverem trabalhando. Logins e worktrees ficam
 salvos.
 
 ## Arquivos configuráveis
@@ -285,7 +385,92 @@ Não precisa mexer em `install.sh`, `apply.sh`, `start.sh`, `install-deps.sh`,
 | `.claude/skills/` | Skills só do projeto |
 | `.mcp.json` | MCPs só do projeto |
 
+### Exemplos
+
+Um exemplo de cada arquivo que você pode precisar mudar. Os do projeto ficam na raiz dele.
+
+**`orca.yaml`**, no projeto: o que roda em cada worktree nova.
+
+```yaml
+scripts:
+  setup: |
+    command -v install-deps >/dev/null || { echo "Fora do orca-base: instale as dependências do seu jeito."; exit 0; }
+    install-deps
+setupAgentStartupPolicy: wait-for-setup
+```
+
+**`.worktreeinclude`**, no projeto: um caminho por linha. `**/` quer dizer "em qualquer pasta".
+
+```
+.env
+**/.env
+config/local.json
+```
+
+**`.tool-versions`**, no projeto: uma linguagem por linha, com a versão.
+
+```
+nodejs 20.20.2
+python 3.12
+```
+
+**`.mcp.json`**, no projeto: um MCP que todos os devs do projeto usam.
+
+```json
+{
+  "mcpServers": {
+    "nome-do-mcp": {
+      "command": "npx",
+      "args": ["-y", "pacote-do-mcp"]
+    }
+  }
+}
+```
+
+**`home/.claude/settings.json`**, na base: `allow` libera um comando sem perguntar, e `deny` bloqueia.
+Acrescente linhas às listas que já existem, sem apagar as outras. O `*` vale por qualquer texto.
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(npm test *)"],
+    "deny": ["Bash(npm publish *)"]
+  }
+}
+```
+
+**`Dockerfile`**, na base: para instalar um pacote do sistema, acrescente o nome à linha do
+`apt-get install`. Aqui entrou o `ffmpeg`:
+
+```dockerfile
+  && apt-get install -y --no-install-recommends cmake ffmpeg gh jq python3-venv ripgrep \
+```
+
+**`docker-compose.override.yml`**, na base: veja em
+[mostrar a pasta ao container](#passo-3-mostrar-a-pasta-ao-container) e em
+[liberar a rede](#mcp-que-acessa-um-serviço-da-sua-máquina).
+
+**`CLAUDE.md`**, no projeto: veja o modelo em
+[escrever as regras do projeto](#passo-8-escrever-as-regras-do-projeto).
+
 ### Variáveis do `.env`
+
+Exemplo preenchido:
+
+```bash
+PROJECT_DIR=/home/voce/projetos/meu-projeto
+ORCA_HOME=/home/voce/projetos/orca-base/home
+SKILLS_DIR=/home/voce/projetos/skills
+MCP_DIR=
+AGENTS=claude
+NODE_VERSION=24
+ORCA_PORT=6768
+HOST_UID=1000
+HOST_GID=1000
+GIT_USER_NAME=Maria Silva
+GIT_USER_EMAIL=maria@exemplo.com
+GH_TOKEN=github_pat_cole_o_seu_aqui
+```
 
 | Variável | Objetivo |
 |---|---|
@@ -320,11 +505,44 @@ git clone https://github.com/vitortrack/skills.git ~/projetos/skills
 Coloque `SKILLS_DIR=/home/voce/projetos/skills` no `.env` e rode `docker compose up -d`. Cada
 pasta com um `SKILL.md` vira uma skill. Para aparecer uma nova, rode `docker compose restart`.
 
+Para criar a sua, faça na pasta do `SKILLS_DIR` uma pasta com o nome dela e, dentro, o `SKILL.md`.
+Exemplo em `~/projetos/skills/resumir-card/SKILL.md`, que você chama com `/resumir-card`:
+
+```markdown
+---
+name: resumir-card
+description: Resume um card em linguagem simples. Use em "resume o card" ou "o que esse card pede?".
+---
+
+1. Leia o texto do card.
+2. Responda em até cinco linhas: o problema, o que muda e como conferir.
+3. Não altere nenhum arquivo.
+```
+
 ## Adicionar um projeto
 
 Siga este roteiro a cada projeto novo. Um container só atende todos, com o mesmo login, token,
 agentes e skills. Você não precisa clonar a base de novo, a não ser que o projeto exija
 [conta ou token separados](#conta-ou-token-separados).
+
+**Você mesmo faz tudo, na sua máquina.** Não depende de quem criou a base nem de alterar o
+repositório dela. Só precisa de:
+
+- a base [instalada](#instalar) e o container no ar;
+- acesso de escrita ao repositório do projeto no GitHub;
+- os valores do `.env` do projeto, que você pede a quem já trabalha nele.
+
+O que você configura fica em dois lugares:
+
+| Onde fica | O que é | Afeta os outros devs? |
+|---|---|---|
+| Na sua máquina | `.env`, `docker-compose.override.yml`, cadastro no Orca e script local | Não. Cada dev faz o seu |
+| No repositório do projeto | `orca.yaml`, `.worktreeinclude`, arquivo de versão e `CLAUDE.md` | Sim, depois do merge. Basta uma pessoa fazer, por PR |
+
+Se alguém do time já levou esses arquivos para o projeto, você faz só os passos 1 a 6 e o 9.
+
+A única exceção é um projeto que precisa de um pacote do sistema: ele entra no `Dockerfile` da base.
+Mude na sua cópia para testar e leve por PR, para o time todo receber.
 
 | Passo | O que você faz | Quem faz |
 |---|---|---|
@@ -334,8 +552,8 @@ agentes e skills. Você não precisa clonar a base de novo, a não ser que o pro
 | [4](#passo-4-aplicar) | Recriar o container | Cada dev |
 | [5](#passo-5-cadastrar-no-orca) | Cadastrar no Orca | Cada dev |
 | [6](#passo-6-conferir-o-token) | Conferir se o token acessa o repositório | Cada dev |
-| [7](#passo-7-configurar-a-instalação) | Configurar o que roda em cada worktree nova | Uma pessoa, pelo time |
-| [8](#passo-8-escrever-as-regras-do-projeto) | Escrever as regras do projeto | Uma pessoa, pelo time |
+| [7](#passo-7-configurar-a-instalação) | Configurar o que roda em cada worktree nova | Qualquer dev, uma vez por projeto |
+| [8](#passo-8-escrever-as-regras-do-projeto) | Escrever as regras do projeto | Qualquer dev, uma vez por projeto |
 | [9](#passo-9-testar) | Criar uma worktree de teste | Cada dev |
 
 O projeto do `PROJECT_DIR`, configurado na [instalação](#instalar), já passou pelos passos 1 e 3 a 6.
@@ -356,14 +574,24 @@ Rode os comandos na pasta `orca-base`, a não ser quando o passo disser outra.
 Se ele já está na sua máquina, pule o `git clone`:
 
 ```bash
-git clone git@github.com:sua-organizacao/outro.git ~/projetos/outro
+git clone https://github.com/sua-organizacao/outro.git ~/projetos/outro
 ```
 
-Depois, crie o `.env` do projeto, se ele usa um. Quase sempre há um modelo:
+Se você já usa chave SSH, clone como está acostumado.
+
+Depois, crie o `.env` do projeto, se ele usa um. É o arquivo com as senhas
+e os endereços que o projeto usa. Quase sempre há um modelo:
 
 ```bash
 cp ~/projetos/outro/.env.example ~/projetos/outro/.env
 nano ~/projetos/outro/.env
+```
+
+O conteúdo é parecido com este. Peça os valores a quem já trabalha no projeto:
+
+```bash
+DATABASE_URL=postgresql://usuario:senha@localhost:5432/banco
+API_URL=http://localhost:3000
 ```
 
 Se o projeto tem mais de um, como `api/.env` e `web/.env`, crie todos. Use valores de
@@ -516,7 +744,8 @@ Escolha um caminho:
    git push -u origin HEAD
    ```
 
-   Inclua no `git add` o arquivo de versão, se criou um.
+   Inclua no `git add` o arquivo de versão, se criou um. Depois abra o repositório no GitHub, clique em
+   **Compare & pull request**, escolha a branch base e crie o PR.
 
 **Só depois do merge** as worktrees novas passam a instalar as dependências. Os outros devs não
 repetem este passo.
@@ -596,7 +825,12 @@ Pode apagar a worktree e começar a [usar](#usar).
 
 ### Ajuste por linguagem
 
-Os arquivos de versão ficam na raiz do projeto. Se ele já tem um, não precisa criar.
+Os arquivos de versão ficam na raiz do projeto. Se ele já tem um, não precisa criar. O nome começa com
+ponto, e o conteúdo é só o que está na tabela. Exemplo, para Node 18:
+
+```bash
+echo "18.20.8" > ~/projetos/outro/.nvmrc
+```
 
 | Projeto | Declare a versão em | O `install-deps` instala |
 |---|---|---|
@@ -620,7 +854,9 @@ scripts:
 setupAgentStartupPolicy: wait-for-setup
 ```
 
-- **Node:** o `install-deps` escolhe pelo lock de cada pasta: `yarn.lock` usa yarn,
+**Detalhes, se precisar**
+
+- **Node:** o `install-deps` escolhe pelo arquivo de lock, que fixa a versão de cada pacote: `yarn.lock` usa yarn,
   `package-lock.json` usa `npm ci`, e só `bun.lock` usa bun. Sem nenhum lock, usa `npm install`.
 - **Lock que não bate com o `package.json`:** o `install-deps` avisa e instala mesmo assim, sem
   alterar o lock. O certo é atualizar o lock por PR.
@@ -705,7 +941,7 @@ O Orca abre os agentes pedindo acesso total, e a base recusa. O push da própria
 abertura de PR são liberados; `gh pr merge` e push forçado, bloqueados. Isso vale só no
 container: uma worktree em **Linux local** segue as permissões da sua máquina.
 
-O sandbox do Codex não funciona no Docker. Cada comando passa por revisão automática, e ele
+O isolamento próprio do Codex (*sandbox*) não funciona no Docker. Cada comando passa por revisão automática, e ele
 tende a ser mais lento.
 
 ### Acrescentar outro
@@ -716,7 +952,8 @@ veja em **Configurações → Agentes**.
 
 ## MCPs
 
-MCP é um programa que dá ferramentas ao agente, como consultar um banco. Os que você já usa na sua
+MCP é um programa que dá ferramentas ao agente, como consultar um banco. **Não é necessário para usar
+a base:** pule esta seção se não precisa. Os que você já usa na sua
 máquina não aparecem no container: cadastre lá os que quiser. O cadastro é feito uma vez, fica salvo
 e vale para todos os projetos.
 
@@ -819,6 +1056,9 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 
 | O que aparece | O que fazer |
 |---|---|
+| `no configuration file provided` | Você está fora da pasta da base. Rode `cd ~/projetos/orca-base` |
+| `service "orca" is not running` | O container está desligado. Rode `docker compose up -d` |
+| `rode ./apply.sh /caminho/do/projeto` | Falta o `.env`. Volte ao passo [Baixar](#1-baixar) |
 | `Could not resolve to a Repository` | O token não enxerga o repositório. No limitado, confira o dono, o repositório escolhido e a aprovação. No clássico, confira o nome e se a sua conta tem acesso |
 | O push ou o PR é negado | No limitado, *Contents* e *Pull requests* precisam de *Read and write*. No clássico, o escopo `repo` |
 | A organização não aparece em *Resource owner* | Você não é membro, ou ela bloqueia esse tipo de token. Fale com um administrador |
@@ -829,7 +1069,7 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
 | O build falha com `ECONNREFUSED 127.0.0.1` | Rode `NODE_OPTIONS=--dns-result-order=ipv4first npm run build` |
 | O build reclama de variável ausente | Falta o `.env` do projeto na sua pasta principal. Crie-o e abra uma worktree nova |
 | `port is already allocated` | Troque `ORCA_PORT` no `.env`, suba e conecte com o endereço novo |
-| O `.env` não faz efeito | Uma variável de mesmo nome no seu terminal vence. Use `unset` |
+| O `.env` não faz efeito | Rode `docker compose up -d` depois de salvar. Se continuar, há uma variável de mesmo nome no seu terminal, que vence: rode `unset NOME_DA_VARIAVEL` |
 | O Orca IDE não abre e fala em FUSE | `APPIMAGE_EXTRACT_AND_RUN=1 ~/.local/opt/orca-ide/orca-linux.AppImage` |
 | O MCP não aparece no chat | Abra um chat novo e confira com `docker compose exec orca claude mcp list` |
 | O MCP dá erro de conexão com `127.0.0.1` | [Libere a rede da máquina](#mcp-que-acessa-um-serviço-da-sua-máquina) |
