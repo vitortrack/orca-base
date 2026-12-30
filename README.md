@@ -19,6 +19,27 @@ Orca IDE (sua máquina)
 
 O agente padrão é o Claude Code. Codex e OpenCode são opcionais.
 
+### Vantagens
+
+| Vantagem | O que muda no dia a dia |
+|---|---|
+| **O agente já começa com tudo instalado** | Com o [projeto configurado](#adicionar-um-projeto), cada worktree nova recebe o `.env` e as dependências antes de o agente entrar. Ele não gasta tempo nem tokens instalando |
+| **Vários cards ao mesmo tempo** | Cada card tem a sua pasta, a sua branch e o seu agente. Um não mistura código com o outro |
+| **Mesmo ambiente para todos os devs** | A versão certa da linguagem em cada projeto, sem mudar o que você já tem na máquina |
+| **Regras e permissões prontas** | O agente segue o padrão do time e abre o PR. O comando de merge vem bloqueado: quem aceita é uma pessoa |
+| **Contexto do projeto** | Ele já encontra as regras, os fluxos prontos (skills) e as ferramentas (MCPs) que você configurou |
+| **Cada dev no seu nome** | Commits e PRs saem com a conta de quem pediu |
+
+**O que ela não elimina:**
+
+- **A instalação acontece uma vez em cada worktree nova**, porque cada uma é uma pasta separada. Linguagens e pacotes
+  já baixados são reaproveitados.
+- **Para ver a mudança no navegador, você ainda roda o projeto** na sua máquina. O agente altera o código e roda
+  os testes sem isso. Veja [Rodar o projeto e testar](#rodar-o-projeto-e-testar).
+- **A revisão é sua.** O agente erra: leia o PR e teste antes do merge.
+
+### Índice
+
 1. [Antes de começar](#antes-de-começar)
 2. [Instalar](#instalar), uma vez por dev
 3. [Usar](#usar), a cada card
@@ -45,19 +66,27 @@ O agente padrão é o Claude Code. Codex e OpenCode são opcionais.
 | Palavra | O que é |
 |---|---|
 | **Terminal** | A janela em que você digita comandos. No Ubuntu, abre com `Ctrl+Alt+T` |
+| **Card** | Uma tarefa do time, com um número, como `Card-1180` |
 | **Repositório** | O projeto guardado no GitHub, com todo o histórico |
 | **Branch** | Uma versão paralela do projeto, para mexer sem afetar as outras pessoas |
 | **Branch base** | A branch de onde saem as novas e que recebe as mudanças prontas, como a `develop` |
 | **Commit** | Um conjunto de mudanças salvo no histórico |
+| **Push** | Enviar os commits da sua máquina para o GitHub |
 | **PR** (*pull request*) | O pedido para levar as suas mudanças à branch base. Alguém revisa antes |
 | **Merge** | Aceitar o PR: as mudanças entram na branch base |
 | **Worktree** | Uma cópia de trabalho do projeto, em outra pasta e com a própria branch. Cada card tem a sua |
+| **Pasta principal** | A pasta em que você baixou o projeto, como `~/projetos/meu-projeto`. As worktrees saem dela |
 | **Agente** | A IA que lê o projeto, altera os arquivos e roda comandos, como o Claude Code |
+| **Orca IDE** | O aplicativo que você abre na sua máquina para criar worktrees e conversar com os agentes |
 | **Container** | Um ambiente isolado, criado pelo Docker, em que os agentes rodam |
+| **Imagem** | O modelo pronto de que o container é criado. *Rebuild* é refazer a imagem; *restart*, religar o container |
 | **Dependências** | Os pacotes prontos que o projeto usa e que precisam ser baixados |
+| **Arquivo de lock** | Guarda a versão exata de cada dependência, como o `package-lock.json` |
+| **`.env`** | Arquivo com senhas e endereços, que não vai para o Git. O projeto tem o dele, e esta base, o dela |
 | **Token** | Uma senha criada só para um programa usar o GitHub em seu nome |
 | **Skill** | Um passo a passo que o agente segue quando você chama, como `/feature` |
-| **Base** | Esta pasta, a `orca-base` |
+| **MCP** | Um programa que dá uma ferramenta ao agente, como consultar o banco |
+| **Base** | Esta pasta, a `orca-base`. Não é o banco de dados nem a branch base |
 
 ### Como seguir os comandos
 
@@ -389,7 +418,7 @@ editor.
 ### Rodar o projeto e testar
 
 Rode o projeto **no terminal da sua máquina**, na pasta da worktree. O terminal do Orca fica dentro do
-container, e o navegador não enxerga o que sobe lá.
+container, e o navegador normalmente não enxerga o que sobe lá.
 
 ```bash
 cd ~/projetos/orca-base/home/orca/workspaces/meu-projeto/Card-1180
@@ -401,8 +430,9 @@ aperte `Ctrl+C`.
 
 - A sua máquina precisa ter o que o projeto usa, como o Node, na mesma versão.
 - As dependências já estão na worktree. Não precisa instalar de novo.
-- **`port already in use`:** o projeto já está rodando em outra pasta. Pare-o antes.
-- **O projeto sobe com Docker Compose?** Veja abaixo como usar o mesmo banco em todas as pastas.
+- **A porta já está em uso?** O projeto está rodando em outra pasta. Pare-o antes.
+- **O projeto sobe com Docker Compose?** Veja antes como
+  [usar o mesmo banco em todas as worktrees](#usar-o-mesmo-banco-em-todas-as-worktrees).
 
 Testes automáticos você pode pedir ao agente: eles rodam no container.
 
@@ -423,8 +453,8 @@ Vale nas conversas novas. Para desligar, apague o arquivo.
 
 #### Usar o mesmo banco em todas as worktrees
 
-O Docker Compose dá aos volumes o nome da **pasta**. Por isso, ao subir o projeto pela worktree, ele criaria
-outro banco, vazio. Para todas as pastas usarem o mesmo, fixe o nome do projeto.
+O Docker guarda os dados do banco em um *volume*, e o nome dele vem do nome da **pasta**. Por isso, ao subir o
+projeto pela worktree, o Docker criaria outro banco, vazio. Para todas as pastas usarem o mesmo, fixe esse nome.
 
 1. Na pasta principal do projeto, com ele no ar, veja o nome atual. É a primeira coluna:
 
@@ -446,7 +476,8 @@ outro banco, vazio. Para todas as pastas usarem o mesmo, fixe o nome do projeto.
 
 - **Uma versão por vez:** a da worktree entra no lugar da que está no ar, com o mesmo banco. Para voltar, rode o
   mesmo comando na pasta principal. Faça isso também antes de apagar a worktree.
-- **Mudanças no banco ficam:** uma migration da branch continua lá quando você volta para outra.
+- **Mudanças no banco ficam:** se a branch altera tabelas (*migration*), a alteração continua lá quando você volta
+  para outra.
 - **Nunca rode `docker compose down -v`:** ele apaga o banco, que agora é de todas as pastas.
 
 ### Os PRs de cada dev
@@ -511,7 +542,8 @@ age e quando mudar.
 | `docker-compose.override.yml` | Montar outros projetos e liberar a rede da máquina | Ao usar mais de um projeto, ou MCP que acessa um serviço local | Não |
 | `mcp/` | MCPs que você criar | Ao criar um MCP | Não |
 | `home/.claude/settings.json` | O que o Claude faz sem perguntar | Para liberar ou bloquear um comando só para você | Não |
-| `agents/claude-settings.json` | Modelo do arquivo acima, copiado na primeira instalação | Para mudar o padrão do time | Sim |
+| `home/.claude/rules/` | Suas preferências: como abrir o PR e como receber o comando para testar | Para o agente trabalhar do seu jeito | Não |
+| `agents/claude-settings.json` | Modelo do `settings.json`, copiado na primeira instalação | Para mudar o padrão do time | Sim |
 | `agents/<nome>.sh` | Instalar um agente | Ao acrescentar um agente | Sim |
 | `agents/codex/`, `agents/opencode/` | Permissões do Codex e do OpenCode | Para liberar ou bloquear um comando | Sim |
 | `CLAUDE.md` | Regras gerais, para todos os projetos e agentes | Para mudar uma regra do time | Sim |
@@ -666,7 +698,7 @@ discordam, vale o do projeto. O Codex lê o mesmo arquivo.
 **O que é:** passo a passo de uma tarefa que só existe nesse projeto. Cada pasta com um `SKILL.md` é uma skill.
 
 **Como age:** o agente vê só o nome e a descrição. Lê o resto quando você a chama com `/nome` ou quando o pedido
-combina com a descrição. O formato está em [Skills suas](#skills-suas).
+combina com a descrição. O formato está em [Suas skills](#suas-skills).
 
 #### `.mcp.json`
 
@@ -759,7 +791,7 @@ services:
 fazer commit e o que nunca fazer. O agente o lê no início de cada conversa, junto com o do projeto.
 
 **Quando mudar:** para uma regra de **todo o time**. Regra de um projeto vai no `CLAUDE.md` dele, e
-preferência só sua, em [`home/.claude/rules/`](#os-prs-de-cada-dev).
+preferência só sua, em [`home/.claude/rules/`](#homeclauderules).
 
 #### `skills/`
 
@@ -770,7 +802,7 @@ preferência só sua, em [`home/.claude/rules/`](#os-prs-de-cada-dev).
 | `/feature` | Um pedido, do início ao PR: prepara a branch, implementa, testa, envia e abre o PR |
 | `/master` | Divide um pedido grande, abre um agente por parte, cada um na sua worktree, e confere os PRs |
 
-As duas continuam ligadas quando você usa a [sua pasta de skills](#skills-suas).
+As duas continuam ligadas quando você usa a [sua pasta de skills](#suas-skills).
 
 #### `home/.claude/settings.json` e `agents/claude-settings.json`
 
@@ -795,6 +827,17 @@ Acrescente linhas às listas que já existem, sem apagar as outras. O `*` vale p
 }
 ```
 
+#### `home/.claude/rules/`
+
+**O que é:** as suas preferências, em arquivos de texto. Só o Claude da sua base lê, no início de cada conversa.
+
+| Exemplo | Para |
+|---|---|
+| `pr.md` | [Abrir PR como rascunho e escolher o revisor](#os-prs-de-cada-dev) |
+| `rodar-local.md` | [Receber o comando pronto para testar](#rodar-o-projeto-e-testar) |
+
+**Quando mudar:** quando a preferência é só sua. Se vale para todos, coloque no `CLAUDE.md`.
+
 #### `agents/`
 
 **O que é:** como instalar cada agente e as permissões dele.
@@ -818,7 +861,7 @@ linguagens baixadas. Por isso nada se perde ao recriar o container.
 
 **Cuidado:** apagá-la apaga também as worktrees e o trabalho que ainda não foi enviado ao GitHub.
 
-#### Os que você só executa, sem editar
+#### Os que você não precisa editar
 
 | Arquivo | O que faz | Quando roda |
 |---|---|---|
@@ -868,11 +911,13 @@ GH_TOKEN=github_pat_cole_o_seu_aqui
 | `AGENTS`, `NODE_VERSION`, `Dockerfile` ou `agents/` | `docker compose up -d --build --wait` |
 | O resto do `.env`, como o `GH_TOKEN`, ou o `docker-compose.override.yml` | `docker compose up -d --wait` |
 | `CLAUDE.md` ou `skills/` desta base | `docker compose up -d --force-recreate --wait` |
-| `home/.claude/settings.json` ou cadastro de MCP | Nada: vale para as conversas novas |
+| `home/.claude/settings.json`, `home/.claude/rules/` ou cadastro de MCP | Nada: vale para as conversas novas |
 
 Os três primeiros recriam o container e interrompem os agentes que estiverem trabalhando.
 
-### Skills suas
+### Suas skills
+
+Uma skill é um passo a passo que o agente segue. Para usar uma coleção pronta, baixe-a:
 
 ```bash
 git clone https://github.com/vitortrack/skills.git ~/projetos/skills
@@ -932,9 +977,8 @@ Mude na sua cópia para testar e leve por PR, para o time todo receber.
 | [8](#passo-8-escrever-as-regras-do-projeto) | Escrever as regras do projeto | Qualquer dev, uma vez por projeto |
 | [9](#passo-9-testar) | Criar uma worktree de teste | Cada dev |
 
-O projeto do `PROJECT_DIR`, configurado na [instalação](#instalar), já passou pelos passos 1 e 3 a 6.
-Confira só se o `.env` dele existe.
-Para ele, faça o 2, o 7, o 8 e o 9.
+**O projeto que você usou na [instalação](#instalar)** já passou pelos passos 1 e 3 a 6. Confira se o `.env` dele
+existe e faça só o 2, o 7, o 8 e o 9.
 
 O exemplo acrescenta este projeto:
 
@@ -1275,7 +1319,7 @@ setupAgentStartupPolicy: wait-for-setup
 - Worktrees de projetos diferentes trabalham ao mesmo tempo.
 - Se um card envolve dois projetos, crie uma worktree e um PR em cada.
 
-### Tirar um projeto
+### Remover um projeto
 
 1. Apague as worktrees dele no Orca IDE, depois de enviar o que quiser guardar.
 2. Esconda da barra lateral:
@@ -1298,7 +1342,7 @@ A pasta do projeto na sua máquina não é apagada.
 
 Todos recebem as mesmas regras e skills. Os [MCPs](#mcps) são cadastrados em cada agente.
 
-### Ligar mais um
+### Ligar outro agente
 
 1. No `.env`, separe os nomes por espaço, sem aspas: `AGENTS=claude codex`.
 2. Rode `docker compose up -d --build --wait`.
@@ -1328,8 +1372,7 @@ nano .env
 
 No `.env` dela, acrescente a linha `COMPOSE_PROJECT_NAME=orca-cliente` e troque a porta para
 `ORCA_PORT=6769`. Depois siga [Instalar](#instalar), nesta pasta: o passo 1, para o token
-da outra conta, e do 3 em diante. Dê o nome
-`orca-cliente` ao servidor no Orca IDE.
+da outra conta, e do 3 em diante. No Orca IDE, dê ao servidor o nome `orca-cliente`.
 
 ### Permissões
 
@@ -1340,7 +1383,7 @@ container: uma worktree em **Linux local** segue as permissões da sua máquina.
 O isolamento próprio do Codex (*sandbox*) não funciona no Docker. Cada comando passa por revisão automática, e ele
 tende a ser mais lento.
 
-### Acrescentar outro
+### Acrescentar um agente que não está na tabela
 
 Crie `agents/<nome>.sh` com o comando de instalação e a configuração que recusa o modo sem
 permissão, como em `agents/codex.sh`, e inclua o nome em `AGENTS`. O Orca precisa conhecê-lo:
@@ -1349,9 +1392,10 @@ veja em **Configurações → Agentes**.
 ## MCPs
 
 MCP é um programa que dá ferramentas ao agente, como consultar um banco. **Não é necessário para usar
-a base:** pule esta seção se não precisa. Os que você já usa na sua
-máquina não aparecem no container: cadastre lá os que quiser. O cadastro é feito uma vez, fica salvo
-e vale para todos os projetos.
+a base:** se não precisa, pule esta seção.
+
+Os MCPs que você já usa na sua máquina não aparecem no container: cadastre lá os que quiser. O cadastro é feito
+uma vez, fica salvo e vale para todos os projetos.
 
 | MCP | Como ligar |
 |---|---|
@@ -1453,7 +1497,7 @@ usa os dele, com login e configuração próprios em `home/`. Só isto muda:
 - **Projeto:** os dois arquivos do `apply.sh`. Quem não usa o Orca pode ignorá-los.
 - **Git:** as branches dos agentes aparecem no seu projeto. A que está aberta em uma worktree
   não abre também na sua pasta.
-- **Claude:** o Orca IDE pode acrescentar hooks ao `~/.claude/settings.json`. O `install.sh`
+- **Claude:** o Orca IDE pode acrescentar comandos automáticos (*hooks*) ao `~/.claude/settings.json`. O `install.sh`
   guarda antes uma cópia em `settings.json.before-orca`.
 
 Para desinstalar, apague `~/.local/opt/orca-ide` e
@@ -1496,7 +1540,7 @@ Para desinstalar, apague `~/.local/opt/orca-ide` e
   credencial de produção neles e nunca os mande para o Git.
 - **Banco local:** os agentes não o acessam, a menos que você
   [libere a rede da máquina](#mcp-que-acessa-um-serviço-da-sua-máquina). O Docker da máquina nunca é
-  acessível. Testes que dependem deles ficam para você rodar.
+  acessível. Testes que dependem de algo que o agente não alcança ficam para você rodar.
 - **Disco:** uma worktree com dependências pode passar de 1 GB. Apague depois do merge.
 
 Para testar a própria base: `tests/apply.test.sh`.
